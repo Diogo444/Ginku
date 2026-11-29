@@ -94,11 +94,6 @@ export const initializeTheme = () => {
   return initializationPromise
 }
 
-// Toggle le thème
-export const toggleTheme = () => {
-  setTheme(isDark.value ? 'light' : 'dark')
-}
-
 // Set un thème spécifique
 export const setTheme = (theme) => {
   const selectedTheme = theme === 'dark' ? 'dark' : 'light'

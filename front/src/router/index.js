@@ -8,7 +8,6 @@ const Lignes = () => import('@/views/lignes.vue')
 const Arret = () => import('@/views/arret.vue')
 const ArretFromLigne = () => import('@/views/arretFromLigne.vue')
 const InfosTrafic = () => import('@/views/infos-trafic.vue')
-const InfosTransport = () => import('@/views/infos-transport.vue')
 const Message = () => import('@/views/message.vue')
 const Vehicule = () => import('@/views/vehicule.vue')
 const ConditionsUtilisation = () => import('@/views/conditions-utilisation.vue')
@@ -86,12 +85,7 @@ const router = createRouter({
     },
     {
       path: '/infos-transport/:id',
-      name: 'InfosTransportPage',
-      component: InfosTransport,
-      meta: { 
-        title: 'Info transport — Ginku',
-        description: 'Détails d\'une information de transport du réseau Ginko à Besançon.'
-      },
+      redirect: (to) => ({ name: 'VehiculePage', params: { num: to.params.id } }),
     },
     {
       path: '/vehicules/:num',

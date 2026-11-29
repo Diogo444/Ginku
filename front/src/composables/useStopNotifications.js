@@ -82,7 +82,7 @@ export function startStopNotificationsSync() {
  * Vérifie/demande la permission de notification (Android 13+ requiert
  * POST_NOTIFICATIONS). Retourne true si la permission est accordée.
  */
-export async function requestNotificationAccess() {
+async function requestNotificationAccess() {
   if (!isSupported()) return false
   if (Capacitor.getPlatform() === 'web') return requestWebNotificationAccess()
 

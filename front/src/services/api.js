@@ -22,7 +22,7 @@ const buildKey = (url, params = {}) => `${url}|${JSON.stringify(params)}`
 /**
  * Effectue une requête GET avec cache
  */
-async function get(url, config = {}) {
+async function get(url, { expectArray = false, ttl = DEFAULT_TTL, ...config } = {}) {
   if (config.signal?.aborted) throw new axios.CanceledError()
   // Un signal appartient à son écran : son annulation ne doit pas se propager
   // aux autres consommateurs de la même URL. Seuls les appels sans signal partagent leur promesse.
@@ -30,7 +30,6 @@ async function get(url, config = {}) {
   const key = buildKey(url, config.params || {})
   const cached = cache.get(key)
   const now = Date.now()
-  const ttl = config.ttl ?? DEFAULT_TTL
 
   // Retourne le cache si valide
   if (cached && now - cached.timestamp < ttl) {
@@ -44,11 +43,6 @@ async function get(url, config = {}) {
 
   const request = instance
     .get(url, config)
-    .then((response) => {
-      const safeResponse = response ?? { data: null, status: 200 }
-      cache.set(key, { response: safeResponse, timestamp: Date.now() })
-      return safeResponse
-    })
     .catch((error) => {
       if (axios.isCancel(error)) {
         throw error
@@ -60,6 +54,16 @@ async function get(url, config = {}) {
         ? 'Le serveur ne peut pas charger les données. Réessayez dans un instant.'
         : 'Connexion au serveur impossible. Vérifiez votre connexion et réessayez.')
     })
+    .then((response) => {
+      const contentType = response.headers['content-type']?.split(';')[0].trim().toLowerCase()
+      const isJson = contentType === 'application/json' || contentType?.endsWith('+json')
+      const invalidList = expectArray && response.data != null && !Array.isArray(response.data)
+      if (!isJson || invalidList) {
+        throw new Error('Réponse inattendue du serveur. Réessayez dans un instant.')
+      }
+      cache.set(key, { response, timestamp: Date.now() })
+      return response
+    })
     .finally(() => {
       if (canShare) inflight.delete(key)
     })
@@ -68,19 +72,9 @@ async function get(url, config = {}) {
   return request
 }
 
-/**
- * Vide le cache
- */
-function clearCache() {
-  cache.clear()
-}
-
-/**
- * Vide une entrée spécifique du cache
- */
-function invalidateCache(url, params = {}) {
-  const key = buildKey(url, params)
-  cache.delete(key)
+async function getList(url, config) {
+  const response = await get(url, { ...config, expectArray: true })
+  return response.data ?? []
 }
 
 // ============================================
@@ -91,32 +85,28 @@ function invalidateCache(url, params = {}) {
  * Récupère la liste de tous les arrêts
  */
 export async function getArrets(signal) {
-  const response = await get('/search', { signal })
-  return response.data ?? []
+  return getList('/search', { signal })
 }
 
 /**
  * Récupère la liste des lignes
  */
 export async function getLignes(signal) {
-  const response = await get('/getLingnes', { signal })
-  return response.data ?? []
+  return getList('/getLingnes', { signal })
 }
 
 /**
  * Récupère les arrêts d'une variante de ligne
  */
 export async function getArretsFromLigne(idLigne, idVariante, signal) {
-  const response = await get(`/getArretFromLigne/${idLigne}/${idVariante}`, { signal })
-  return response.data ?? []
+  return getList(`/getArretFromLigne/${idLigne}/${idVariante}`, { signal })
 }
 
 /**
  * Récupère les variantes desservant un arrêt
  */
 export async function getVariantesDesservantArret(idArret, signal) {
-  const response = await get(`/getVariantesDesservantArret/${idArret}`, { signal })
-  return response.data ?? []
+  return getList(`/getVariantesDesservantArret/${idArret}`, { signal })
 }
 
 /**
@@ -127,9 +117,6 @@ export async function getDetailsVehicule(numVehicule, signal) {
     signal,
     ttl: 24 * 60 * 60 * 1000
   })
-  if (response.error) {
-    throw new Error(response.message || 'Impossible de charger les informations du véhicule')
-  }
   return response.data ?? null
 }
 
@@ -145,9 +132,6 @@ export async function getDetailsVehiculeTempsReel(numVehicule, signal) {
     signal,
     ttl: 15 * 1000
   })
-  if (response.error) {
-    throw new Error(response.message || 'Impossible de charger les informations temps réel du véhicule')
-  }
   return response.data ?? null
 }
 
@@ -182,49 +166,23 @@ export async function getArretsProches(
   signal,
   { forceRefresh = false } = {},
 ) {
-  const response = await get('/getArretsProches', {
+  return getList('/getArretsProches', {
     signal,
     params: { latitude, longitude },
     ttl: forceRefresh ? 0 : 30 * 1000
   })
-
-  if (response.error) {
-    throw new Error(response.message || 'Impossible de récupérer les arrêts proches')
-  }
-
-  return response.data ?? []
 }
 
 /**
  * Récupère l'état de toutes les lignes (perturbations)
  */
 export async function getEtatLignes(signal) {
-  const response = await get('/etatLignes', { signal })
-  return response.data ?? []
+  return getList('/etatLignes', { signal })
 }
 
 /**
  * Récupère les messages d'info trafic pour une ligne
  */
 export async function getMessages(idLigne, signal) {
-  const response = await get(`/messages/${idLigne}`, { signal })
-  return response.data ?? []
-}
-
-// Export par défaut pour compatibilité
-export default { 
-  get, 
-  clearCache, 
-  invalidateCache,
-  getArrets,
-  getLignes,
-  getArretsFromLigne,
-  getVariantesDesservantArret,
-  getDetailsVehicule,
-  getDetailsVehiculeTempsReel,
-  getTempsLieu,
-  getTempsArret,
-  getArretsProches,
-  getEtatLignes,
-  getMessages
+  return getList(`/messages/${idLigne}`, { signal })
 }

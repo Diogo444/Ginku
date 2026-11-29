@@ -6,12 +6,18 @@ services:
       dockerfile: backend/Dockerfile
     environment:
       - PORT=3000
-      - APIKEY=${APIKEY}
+      - APIKEY=${APIKEY:?APIKEY requise pour le backend Ginku}
       - VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY:-}
       - VAPID_PRIVATE_KEY=${VAPID_PRIVATE_KEY:-}
       - VAPID_SUBJECT=${VAPID_SUBJECT:-}
       - WEB_PUSH_STORE_PATH=/app/data/web-push-subscriptions.json
       - WEB_PUSH_ORIGINS=${WEB_PUSH_ORIGINS:-https://ginku.diogo-andrade.org}
+      - CACHE_MAX_ENTRIES=${CACHE_MAX_ENTRIES:-}
+      - CACHE_SWEEP_INTERVAL_MS=${CACHE_SWEEP_INTERVAL_MS:-}
+      - CACHE_TTL_DEFAULT_MS=${CACHE_TTL_DEFAULT_MS:-}
+      - CACHE_TTL_REALTIME_MS=${CACHE_TTL_REALTIME_MS:-}
+      - CACHE_TTL_NEARBY_MS=${CACHE_TTL_NEARBY_MS:-}
+      - CACHE_TTL_STATIC_MS=${CACHE_TTL_STATIC_MS:-}
     volumes:
       - web_push_data:/app/data
     networks: [ginku, caddy_net]

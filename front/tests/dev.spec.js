@@ -1,6 +1,45 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 
+test('ancien lien véhicule : redirection et affichage des équipements', async ({ page, context }) => {
+  await context.route('**/api/**', (route) => {
+    const { pathname } = new URL(route.request().url())
+    const data = pathname.endsWith('/detailsVehicule/42') ? { numParc: '42', constructeur: 'Constructeur test' } : null
+    return route.fulfill({ json: data })
+  })
+  await page.goto('/infos-transport/42?source=ancien#equipements')
+  await expect(page).toHaveURL(/\/vehicules\/42\?source=ancien#equipements$/)
+  await expect(page.getByRole('heading', { name: 'Infos véhicule' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Équipements' })).toBeVisible()
+})
+
+test.describe('arrêts proches', () => {
+  test.use({
+    geolocation: { latitude: 47.24, longitude: 6.02 },
+    permissions: ['geolocation'],
+    serviceWorkers: 'block',
+  })
+
+  test('horaires par arrêt et lien accessible vers Google Maps', async ({ page, context }) => {
+    await context.route('**/api/**', (route) => {
+      const { pathname } = new URL(route.request().url())
+      if (pathname.endsWith('/getArretsProches')) {
+        return route.fulfill({ json: [{ id: 'gps-test', nom: 'Arrêt de contrôle', latitude: 47.2401, longitude: 6.0201, accessibilite: 1 }] })
+      }
+      if (pathname.endsWith('/getTempsArret/gps-test')) {
+        return route.fulfill({ json: { listeTemps: [{ idLigne: '1', numLignePublic: 'T1', destination: 'Gare', temps: '7 min', fiable: true }] } })
+      }
+      return route.fulfill({ status: 404, json: {} })
+    })
+    await page.goto('/proches')
+    await expect(page.getByText('7 min', { exact: true })).toBeVisible()
+    const link = page.getByRole('link', { name: 'Ouvrir l’itinéraire vers Arrêt de contrôle' })
+    await expect(link).toHaveAttribute('href', 'https://www.google.com/maps/dir/?api=1&destination=47.2401,6.0201')
+    await link.focus()
+    await expect(link).toBeFocused()
+  })
+})
+
 test('profil : export JSON complet au clavier, sans modifier les données', async ({ page, context }) => {
   await mockApi(context)
   await page.goto('/profil')
@@ -247,27 +286,61 @@ test('navigation rapide : annulation de l’accueil sans erreur ni requête hér
 
 test('API : annuler un consommateur ne doit pas annuler celui qui charge la même URL', async ({ page, context }) => {
   await mockApi(context, 200)
-  await page.goto('/')
+  await page.goto('/conditions-utilisation')
   const results = await page.evaluate(async () => {
-    const { default: api } = await import('/src/services/api.js')
+    const { getArrets } = await import('/src/services/api.js')
     const first = new AbortController()
     const second = new AbortController()
-    const one = api.get('/search', { signal: first.signal, ttl: 0 })
-    const two = api.get('/search', { signal: second.signal, ttl: 0 })
+    const one = getArrets(first.signal)
+    const two = getArrets(second.signal)
     first.abort()
     return (await Promise.allSettled([one, two])).map((result) => ({
       status: result.status,
       code: result.reason?.code,
-      http: result.value?.status,
+      data: result.value,
     }))
   })
   expect(results).toEqual([
-    { status: 'rejected', code: 'ERR_CANCELED', http: undefined },
-    { status: 'fulfilled', code: undefined, http: 200 },
+    { status: 'rejected', code: 'ERR_CANCELED', data: undefined },
+    { status: 'fulfilled', code: undefined, data: [] },
   ])
 })
 
 const line = { id: '101', numLignePublic: 'T1', libellePublic: 'Hauts du Chazal <> Chalezeule', modeTransport: 1, variantes: [{ id: '15-0' }] }
+
+for (const [label, invalidResponse] of [
+  ['page HTML', { contentType: 'text/html', body: '<!doctype html><title>Autre service</title>' }],
+  ['objet JSON', { json: { error: 'Données indisponibles' } }],
+]) {
+  test(`lignes : ${label} rejeté, puis données affichées après Réessayer`, async ({ page, context }) => {
+    let calls = 0
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    await context.route('**/api/getLingnes', (route) => {
+      calls += 1
+      return route.fulfill(calls === 1 ? invalidResponse : { json: [line] })
+    })
+    const [request] = await Promise.all([
+      page.waitForRequest('**/api/getLingnes'),
+      page.goto('/lignes'),
+    ])
+    expect(new URL(request.url()).origin).toBe(new URL(page.url()).origin)
+    await expect(page.getByRole('alert')).toContainText('Impossible de charger les lignes')
+    await page.getByRole('button', { name: 'Réessayer le chargement' }).press('Enter')
+    await expect(page.getByRole('heading', { name: 'Tramway' })).toBeVisible()
+    expect(calls).toBe(2)
+    expect(errors).toEqual([])
+  })
+}
+
+test('accueil : les données invalides laissent la recherche par numéro accessible', async ({ page, context }) => {
+  await context.route('**/api/**', (route) => route.fulfill({ json: { erreur: 'Réponse inattendue' } }))
+  await page.goto('/')
+  await expect(page.getByText('La recherche d’arrêts ou de lignes est temporairement indisponible.', { exact: false })).toBeVisible()
+  const search = page.getByRole('searchbox', { name: 'Rechercher une ligne, un arrêt ou un véhicule' })
+  await search.fill('42')
+  await expect(page.getByRole('link', { name: /Voir les informations du véhicule 42/i })).toBeVisible()
+})
 
 for (const [path, endpoint, message] of [
   ['/lignes', '/getLingnes', 'Impossible de charger les lignes'],

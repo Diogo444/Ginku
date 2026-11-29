@@ -10,7 +10,7 @@ const GinkuDataExport = registerPlugin('GinkuDataExport')
  * Les caches réseau et l'état interne des services Android n'en font pas partie.
  * Toute erreur de lecture interrompt l'export pour éviter une sauvegarde partielle.
  */
-export async function createDataBackup() {
+async function createDataBackup() {
   const localEntries = Object.keys(localStorage).map((key) => [key, localStorage.getItem(key)])
   const { keys } = await Preferences.keys()
   const preferenceEntries = await Promise.all(keys.map(async (key) => {

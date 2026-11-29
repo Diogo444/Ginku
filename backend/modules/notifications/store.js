@@ -1,9 +1,9 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
-import { NotificationError, validateStops, validateSubscription } from './validation.js'
-
-const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
+import { SUBSCRIPTION_MAX_AGE_MS } from '../../config/notifications.config.js'
+import { HttpError } from '../../core/http-error.js'
+import { validateStops, validateSubscription } from './validation.js'
 
 /** Stockage atomique pour un seul processus backend. Le fichier contient des
  * capacités secrètes : ne pas l'exposer via HTTP ni le versionner. */
@@ -15,7 +15,7 @@ export async function createSubscriptionStore(path) {
   } catch (error) {
     if (error.code !== 'ENOENT') throw error
   }
-  const records = new Map(entries.filter((entry) => entry.updatedAt > Date.now() - MAX_AGE_MS)
+  const records = new Map(entries.filter((entry) => entry.updatedAt > Date.now() - SUBSCRIPTION_MAX_AGE_MS)
     .map((entry) => {
       if (typeof entry.id !== 'string' || typeof entry.token !== 'string') {
         throw new Error('Identifiants push sauvegardés invalides')
@@ -38,7 +38,7 @@ export async function createSubscriptionStore(path) {
     const supplied = Buffer.from(typeof token === 'string' ? token : '')
     const expected = Buffer.from(record?.token || '')
     if (!record || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
-      throw new NotificationError(401, 'Abonnement inconnu ou autorisation invalide')
+      throw new HttpError(401, 'Abonnement inconnu ou autorisation invalide')
     }
     return record
   }
@@ -51,9 +51,9 @@ export async function createSubscriptionStore(path) {
       const validated = validateSubscription(subscription)
       const watched = validateStops(stops)
       if ([...records.values()].some((record) => record.id !== id && record.subscription.endpoint === validated.endpoint)) {
-        throw new NotificationError(409, 'Ce navigateur possède déjà un abonnement. Réinitialisez ses notifications.')
+        throw new HttpError(409, 'Ce navigateur possède déjà un abonnement. Réinitialisez ses notifications.')
       }
-      if (!previous && records.size >= 1000) throw new NotificationError(503, 'Capacité de surveillance atteinte')
+      if (!previous && records.size >= 1000) throw new HttpError(503, 'Capacité de surveillance atteinte')
       const record = {
         id: previous?.id || randomBytes(16).toString('hex'),
         token: previous?.token || randomBytes(32).toString('hex'),
@@ -85,7 +85,7 @@ export async function createSubscriptionStore(path) {
     async prune() {
       let changed = false
       for (const [id, record] of records) {
-        if (record.updatedAt <= Date.now() - MAX_AGE_MS) {
+        if (record.updatedAt <= Date.now() - SUBSCRIPTION_MAX_AGE_MS) {
           records.delete(id)
           changed = true
         }

@@ -4,12 +4,13 @@
   "type": "module",
   "main": "serveur.js",
   "scripts": {
-    "test": "node --test notifications/*.test.js utils/*.test.js clients/*.test.js",
-    "dev": "nodemon serveur.js",
+    "test": "node --test",
+    "dev": "nodemon dev.js",
     "start": "node serveur.js",
     "lint": "echo \"(pas de lint backend pour l'instant)\""
   },
   "dependencies": {
+    "@google/genai": "^3.6.1",
     "axios": "^1.20.0",
     "cors": "^2.8.6",
     "dotenv": "^16.6.1",

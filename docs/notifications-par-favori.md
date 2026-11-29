@@ -135,14 +135,14 @@ Les optimisations de synchronisation sont les suivantes :
 | Valeurs par défaut, validation et persistance locale | `front/src/stores/favorites.js` |
 | Synchronisation, optimisation et restauration après erreur | `front/src/composables/useStopNotifications.js` |
 | Transport Web Push | `front/src/services/webStopNotifications.js` |
-| Validation des délais côté serveur | `backend/notifications/validation.js` |
-| Évaluation des seuils Web | `backend/notifications/arrivals.js` |
+| Validation des délais côté serveur | `backend/modules/notifications/validation.js` |
+| Évaluation des seuils Web | `backend/modules/notifications/arrivals.js` |
 | Validation native | `front/android/app/src/main/java/org/diogoandrade/ginku/GinkuStopWatcherPlugin.java` |
 | Surveillance et seuils Android | `front/android/app/src/main/java/org/diogoandrade/ginku/GinkuStopWatcherService.java` |
 
 ## Vérification et limites connues — 10 octobre 2026
 
-Les tests backend de `backend/notifications/notifications.test.js` couvrent les
+Les tests backend de `backend/modules/notifications/notifications.test.js` couvrent les
 seuils personnalisés, les doublons, les valeurs invalides, le changement de délais
 et les réponses HTTP. Les tests navigateur de `front/tests/pwa.spec.js` couvrent
 la sauvegarde et le rechargement, le focus, l’annulation, les sauvegardes sans

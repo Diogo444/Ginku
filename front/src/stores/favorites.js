@@ -55,7 +55,7 @@ const deserializeFavorites = (serializedFavorites) => {
 export const favorites = ref([])
 
 // Computed pour vérification rapide
-export const favoritesIds = computed(() => new Set(favorites.value.map(f => f.id)))
+const favoritesIds = computed(() => new Set(favorites.value.map(f => f.id)))
 
 const persistFavorites = () => {
   const serializedFavorites = JSON.stringify(favorites.value)
@@ -146,7 +146,7 @@ export const isFavorite = (id) => {
 /**
  * Ajoute un favori
  */
-export const addFavorite = (favorite) => {
+const addFavorite = (favorite) => {
   if (!isFavorite(favorite.id)) {
     favorites.value.push({
       notifyEnabled: false,
@@ -191,14 +191,6 @@ export const setNotifyEnabled = (id, enabled) => {
   if (!favorite || favorite.notifyEnabled === enabled) return
 
   favorite.notifyEnabled = enabled
-  persistFavorites()
-}
-
-/**
- * Supprime tous les favoris
- */
-export const clearFavorites = () => {
-  favorites.value = []
   persistFavorites()
 }
 

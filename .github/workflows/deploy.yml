@@ -17,7 +17,42 @@ jobs:
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
           script: |
+            set -eu
             cd /home/vps/Ginku
-            git pull origin main
+            git fetch origin main
+
+            # Lors du retrait des .env de Git, conserver les valeurs du VPS hors du dépôt.
+            umask 077
+            backup=$(mktemp -d)
+            restore_env() {
+              for path in .env backend/.env; do
+                if [ -f "$backup/$path" ]; then
+                  mv -f -- "$backup/$path" "$path" || {
+                    printf 'Restauration du .env impossible, sauvegarde dans %s\n' "$backup" >&2
+                    return 1
+                  }
+                fi
+              done
+              rmdir "$backup/backend" "$backup"
+            }
+            mkdir "$backup/backend"
+            trap restore_env EXIT
+            for path in .env backend/.env; do
+              if git ls-files --error-unmatch -- "$path" >/dev/null 2>&1 &&
+                 ! git cat-file -e "FETCH_HEAD:$path" 2>/dev/null; then
+                git diff --cached --quiet -- "$path" || {
+                  printf 'Modification indexée à vérifier sur %s\n' "$path" >&2
+                  exit 1
+                }
+                if [ -f "$path" ]; then
+                  cp -- "$path" "$backup/copy"
+                  mv -- "$backup/copy" "$backup/$path"
+                  git restore --worktree -- "$path"
+                fi
+              fi
+            done
+            git merge --ff-only FETCH_HEAD
+            trap - EXIT
+            restore_env
             docker compose build --pull
             docker compose up -d --remove-orphans

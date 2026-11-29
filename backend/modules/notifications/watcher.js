@@ -1,13 +1,12 @@
+import { PUSH_POLL_INTERVAL_MS, PUSH_SEND_OPTIONS } from '../../config/notifications.config.js'
 import { evaluateArrival } from './arrivals.js'
 
 export function createPushWatcher({ store, fetchPassages, sendPush, logger = console }) {
   let timer
-  let running = false
+  let activePoll
   let stopped = false
 
-  async function poll() {
-    if (running || stopped) return
-    running = true
+  async function runPoll() {
     try {
       await store.prune()
       // Mutualiser les requêtes pour tous les navigateurs surveillant un même arrêt.
@@ -36,7 +35,7 @@ export function createPushWatcher({ store, fetchPassages, sendPush, logger = con
           if (!update?.payload) continue
           try {
             // Les messages périmés ne doivent pas attendre longtemps hors réseau.
-            await sendPush(record.subscription, JSON.stringify(update.payload), { TTL: 30, urgency: 'high', timeout: 8000 })
+            await sendPush(record.subscription, JSON.stringify(update.payload), PUSH_SEND_OPTIONS)
             if (store.records.get(record.id) === record) {
               record.states[stop.id] = update.state
               await store.persist()
@@ -56,9 +55,13 @@ export function createPushWatcher({ store, fetchPassages, sendPush, logger = con
       }
     } catch {
       logger.error('[web-push] Cycle de surveillance interrompu')
-    } finally {
-      running = false
     }
+  }
+
+  function poll() {
+    if (activePoll || stopped) return activePoll
+    activePoll = runPoll().finally(() => { activePoll = undefined })
+    return activePoll
   }
 
   return {
@@ -67,8 +70,9 @@ export function createPushWatcher({ store, fetchPassages, sendPush, logger = con
       if (timer) return
       stopped = false
       const tick = async () => {
+        const scheduled = timer
         await poll()
-        if (!stopped) timer = setTimeout(tick, 15000)
+        if (timer === scheduled && !stopped) timer = setTimeout(tick, PUSH_POLL_INTERVAL_MS)
       }
       timer = setTimeout(tick, 0)
     },
@@ -76,6 +80,7 @@ export function createPushWatcher({ store, fetchPassages, sendPush, logger = con
       stopped = true
       clearTimeout(timer)
       timer = undefined
+      return activePoll
     },
   }
 }

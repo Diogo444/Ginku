@@ -30,10 +30,8 @@ pnpm install
 
 The API base URL is configured through Vite environment files:
 
-- `.env.development` is used for `pnpm dev`.
-- `.env.production` is used for builds.
-
-Adjust `VITE_API_BASE_URL` in these files to switch between development and production backends.
+- `.env.development` uses `/api`. Vite proxies it to the local backend, including when the browser connects over the LAN. If the backend port is overridden, pass the same `PORT` to Vite.
+- `.env.production` uses the public HTTPS API for builds, including Capacitor.
 
 ### Compile and Hot-Reload for Development
 

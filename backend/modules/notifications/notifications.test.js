@@ -2,13 +2,18 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { createECDH } from 'node:crypto'
 import express from 'express'
 import webPush from 'web-push'
 import { spawn } from 'node:child_process'
-import { createServer } from 'node:net'
+import { once } from 'node:events'
+import { setImmediate } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
+import { createCache } from '../../core/cache.js'
+import { createErrorHandler } from '../../core/error.middleware.js'
+import { createHorairesService } from '../horaires/horaires.service.js'
+import { initializeWebPush } from './index.js'
 import { evaluateArrival } from './arrivals.js'
 import { createSubscriptionStore } from './store.js'
 import { createPushWatcher } from './watcher.js'
@@ -129,6 +134,76 @@ test('mutualise les horaires, persiste les seuils et ne renvoie pas au prochain 
   assert.equal(sent.length, 2)
 })
 
+test('Web Push relit les abonnements et partage le cache du service des horaires', async (t) => {
+  const { path, store } = await fixture(t)
+  const watchedSubscription = subscription()
+  const credentials = await store.save({ subscription: watchedSubscription, stops: [stop] })
+
+  const getArrivals = t.mock.fn(async () => ({ listeTemps: [passage(120)] }))
+  const fetchWithCache = createCache({ defaultTtlMs: 60_000, maxEntries: 10, sweepIntervalMs: 30_000 })
+  const horaires = createHorairesService({ ginko: { getArrivals }, fetchWithCache, realtimeTtlMs: 15_000 })
+  const send = t.mock.method(webPush, 'sendNotification', async () => {})
+  const vapid = { ...webPush.generateVAPIDKeys(), subject: 'mailto:test@example.com' }
+  const { watcher } = await initializeWebPush({ vapid, origins: new Set(), storePath: path }, horaires.getPassagesByName)
+
+  await watcher.poll()
+  assert.deepEqual(await horaires.getArrivalsByName(stop.nomArret), { listeTemps: [passage(120)] })
+  assert.deepEqual(getArrivals.mock.calls.map(({ arguments: args }) => args), [[{ nom: stop.nomArret }]])
+  assert.equal(send.mock.callCount(), 1)
+  assert.deepEqual(send.mock.calls[0].arguments[0], watchedSubscription)
+  assert.deepEqual(send.mock.calls[0].arguments[2].vapidDetails, vapid)
+  assert.deepEqual((await createSubscriptionStore(path)).records.get(credentials.id).states[stop.id].notified, [2])
+})
+
+test('le watcher démarre une fois, attend son cycle suivant et s’arrête', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const prune = t.mock.fn(async () => {})
+  const watcher = createPushWatcher({
+    store: { records: new Map(), prune },
+    fetchPassages: () => assert.fail('aucun arrêt à consulter'),
+    sendPush: () => assert.fail('aucune notification à envoyer'),
+  })
+  t.after(() => watcher.stop())
+
+  watcher.start()
+  watcher.start()
+  t.mock.timers.tick(1)
+  await setImmediate()
+  assert.equal(prune.mock.callCount(), 1)
+
+  t.mock.timers.tick(14_999)
+  await setImmediate()
+  assert.equal(prune.mock.callCount(), 1)
+  t.mock.timers.tick(1)
+  await setImmediate()
+  assert.equal(prune.mock.callCount(), 2)
+
+  watcher.stop()
+  t.mock.timers.tick(30_000)
+  await setImmediate()
+  assert.equal(prune.mock.callCount(), 2)
+})
+
+test('l’arrêt du watcher attend la fin du cycle déjà lancé', async () => {
+  const pruned = Promise.withResolvers()
+  const watcher = createPushWatcher({
+    store: { records: new Map(), prune: () => pruned.promise },
+    fetchPassages: () => assert.fail('aucun arrêt à consulter'),
+    sendPush: () => assert.fail('aucune notification à envoyer'),
+  })
+  const running = watcher.poll()
+  const stopped = watcher.stop()
+  assert.equal(stopped, running)
+  let finished = false
+  void stopped.then(() => { finished = true })
+  await setImmediate()
+  assert.equal(finished, false)
+  pruned.resolve()
+  await stopped
+  assert.equal(finished, true)
+  assert.equal(watcher.poll(), undefined)
+})
+
 test('réessaie après erreur réseau ; supprime un abonnement push expiré', async (t) => {
   const { store } = await fixture(t)
   await store.save({ subscription: subscription(), stops: [stop] })
@@ -164,7 +239,9 @@ test('un arrêt désactivé pendant la requête ne déclenche pas de push', asyn
 test('API HTTP : configuration, création, validation, autorisation et suppression', async (t) => {
   const { store } = await fixture(t)
   const app = express()
+  const logger = { error: t.mock.fn() }
   app.use('/api/notifications', createNotificationRouter({ store, publicKey: 'test-public-key', origins: new Set(['http://localhost:5173']) }))
+  app.use(createErrorHandler({ logger }))
   const server = app.listen(0, '127.0.0.1')
   await new Promise((resolve) => server.once('listening', resolve))
   t.after(() => new Promise((resolve) => server.close(resolve)))
@@ -177,7 +254,16 @@ test('API HTTP : configuration, création, validation, autorisation et suppressi
   const body = JSON.stringify({ subscription: subscription(), stops: [customStop] })
   assert.equal((await fetch(`${base}/subscriptions`, { method: 'PUT', headers: { ...headers, Origin: 'https://evil.example' }, body })).status, 403)
   assert.equal((await fetch(`${base}/subscriptions`, { method: 'PUT', headers, body: '{}' })).status, 400)
-  assert.equal((await fetch(`${base}/subscriptions`, { method: 'PUT', headers, body: '{' })).status, 400)
+  for (const [status, options] of [
+    [400, { headers, body: '{"valeur":"contenu-confidentiel",' }],
+    [413, { headers, body: JSON.stringify({ value: 'a'.repeat(33 * 1024) }) }],
+    [415, { headers: { ...headers, 'Content-Type': 'application/json; charset=iso-8859-1' }, body: '{}' }],
+  ]) {
+    const invalid = await fetch(`${base}/subscriptions`, { method: 'PUT', ...options })
+    assert.equal(invalid.status, status)
+    assert.equal(invalid.headers.get('cache-control'), 'no-store')
+    assert.deepEqual(await invalid.json(), { error: 'Corps JSON invalide ou trop volumineux' })
+  }
   assert.equal((await fetch(`${base}/subscriptions`, { method: 'PUT', headers, body: JSON.stringify({ subscription: subscription(), stops: [{ ...customStop, notifyIntervalMinutes: 0 }] }) })).status, 400)
   const response = await fetch(`${base}/subscriptions`, { method: 'PUT', headers, body })
   assert.equal(response.status, 200)
@@ -185,11 +271,21 @@ test('API HTTP : configuration, création, validation, autorisation et suppressi
   assert.deepEqual(store.records.get(credentials.id).stops, [customStop])
   assert.equal((await fetch(`${base}/subscriptions/${credentials.id}`, { method: 'DELETE', headers })).status, 401)
   assert.equal((await fetch(`${base}/subscriptions/${credentials.id}`, { method: 'DELETE', headers: { ...headers, Authorization: `Bearer ${credentials.token}` } })).status, 204)
+
+  t.mock.method(store, 'save', async () => { throw new Error('contenu-confidentiel') })
+  const failure = await fetch(`${base}/subscriptions`, { method: 'PUT', headers, body })
+  assert.equal(failure.status, 500)
+  assert.equal(failure.headers.get('cache-control'), 'no-store')
+  assert.deepEqual(await failure.json(), { error: 'Erreur du service de notifications' })
+  assert.deepEqual(logger.error.mock.calls.map(({ arguments: args }) => args), [
+    ['[http] Erreur de traitement', { code: 'INTERNAL_ERROR', status: 500, route: '/subscriptions' }],
+  ])
 })
 
 test('API HTTP désactivée sans configuration VAPID : refus explicite', async (t) => {
   const app = express()
   app.use(createNotificationRouter({ store: null, origins: new Set() }))
+  app.use(createErrorHandler())
   const server = app.listen(0, '127.0.0.1')
   await new Promise((resolve) => server.once('listening', resolve))
   t.after(() => new Promise((resolve) => server.close(resolve)))
@@ -198,16 +294,12 @@ test('API HTTP désactivée sans configuration VAPID : refus explicite', async (
   assert.equal((await fetch(`${base}/subscriptions`, { method: 'PUT' })).status, 503)
 })
 
-test('backend réel configuré avec VAPID : démarrage et gestion HTTP des abonnements', async (t) => {
+test('backend réel configuré avec VAPID : démarrage et gestion HTTP des abonnements', { timeout: 15_000 }, async (t) => {
   const { path } = await fixture(t)
-  const portReservation = createServer()
-  await new Promise((resolve) => portReservation.listen(0, '127.0.0.1', resolve))
-  const port = portReservation.address().port
-  await new Promise((resolve) => portReservation.close(resolve))
   const keys = webPush.generateVAPIDKeys()
-  const child = spawn(process.execPath, ['serveur.js'], {
-    cwd: fileURLToPath(new URL('..', import.meta.url)),
-    env: { ...process.env, PORT: String(port), VAPID_PUBLIC_KEY: keys.publicKey, VAPID_PRIVATE_KEY: keys.privateKey,
+  const child = spawn(process.execPath, [fileURLToPath(new URL('../../serveur.js', import.meta.url))], {
+    cwd: dirname(path),
+    env: { APIKEY: 'cle-ginko-fictive', PORT: '0', VAPID_PUBLIC_KEY: keys.publicKey, VAPID_PRIVATE_KEY: keys.privateKey,
       VAPID_SUBJECT: 'mailto:test@example.com', WEB_PUSH_STORE_PATH: path, WEB_PUSH_ORIGINS: 'http://localhost:5173' },
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
@@ -219,10 +311,13 @@ test('backend réel configuré avec VAPID : démarrage et gestion HTTP des abonn
       await exited
     }
   })
-  await new Promise((resolve, reject) => {
+  const port = await new Promise((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error('Démarrage backend trop long')), 10000)
+    let output = ''
     child.stdout.on('data', (chunk) => {
-      if (chunk.toString().includes('Server is running')) { clearTimeout(timeout); resolve() }
+      output += chunk.toString()
+      const listening = output.match(/Server is running on port (\d+)\r?\n/)
+      if (listening) { clearTimeout(timeout); resolve(Number(listening[1])) }
     })
     child.once('exit', () => { clearTimeout(timeout); reject(new Error('Backend arrêté avant le démarrage')) })
   })
@@ -243,6 +338,11 @@ test('backend réel configuré avec VAPID : démarrage et gestion HTTP des abonn
   assert.equal(response.status, 200)
   const credentials = await response.json()
   assert.equal((await fetch(`${base}/subscriptions/${credentials.id}`, { method: 'DELETE', headers: { ...headers, Authorization: `Bearer ${credentials.token}` } })).status, 204)
+  if (process.platform !== 'win32') {
+    const exited = once(child, 'exit', { signal: AbortSignal.timeout(3000) })
+    child.kill('SIGTERM')
+    assert.deepEqual(await exited, [0, null])
+  }
 })
 
 

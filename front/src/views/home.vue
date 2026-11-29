@@ -33,6 +33,7 @@ const showDropdown = ref(false)
 const searchWrapperRef = ref(null)
 const searchInputRef = ref(null)
 const searchLoading = ref(true)
+const searchUnavailable = ref(false)
 const abortController = ref(null)
 
 function handleClickOutside(e) {
@@ -55,6 +56,7 @@ onMounted(async () => {
 
     // Quitter la page annule normalement ses appels : ne plus modifier cet écran.
     if (controller.signal.aborted) return
+    searchUnavailable.value = arretsResult.status === 'rejected' || lignesResult.status === 'rejected'
 
     if (arretsResult.status === 'fulfilled') {
       arrets.value = arretsResult.value.filter((obj) => obj && typeof obj.nom === 'string' && obj.id)
@@ -71,6 +73,7 @@ onMounted(async () => {
     }
   } catch (error) {
     if (controller.signal.aborted) return
+    searchUnavailable.value = true
     console.error('Erreur lors de la requête:', error)
     arrets.value = []
     lignes.value = []
@@ -384,6 +387,9 @@ const formatTempsHoraire = (horaire) => {
           </ul>
         </div>
       </div>
+      <p role="status" class="text-xs text-gray-700 dark:text-gray-300">
+        {{ searchUnavailable ? 'La recherche d’arrêts ou de lignes est temporairement indisponible. Vous pouvez toujours rechercher un véhicule par son numéro.' : '' }}
+      </p>
     </header>
 
     <!-- Contenu principal -->

@@ -1,4 +1,5 @@
 import { fileURLToPath, URL } from 'node:url'
+import process from 'node:process'
 
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
@@ -19,6 +20,12 @@ export default defineConfig({
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),
+      },
+    },
+    server: {
+      proxy: {
+        // localhost côté navigateur peut désigner un autre appareil sur le réseau.
+        '^/api(?:/|$|\\?)': `http://127.0.0.1:${process.env.PORT?.trim() || 3001}`,
       },
     },
     preview: {

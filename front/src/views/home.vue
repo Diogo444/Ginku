@@ -1,9 +1,9 @@
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { isStopNotificationsSupported } from '@/composables/useStopNotifications'
 import PwaStatus from '@/components/PwaStatus.vue'
 import { getArrets, getLignes, getTempsLieu } from '@/services/api'
-import { favorites, removeFavorite } from '@/stores/favorites'
+import { favorites, moveFavorite, removeFavorite } from '@/stores/favorites'
 import ProfileButton from '@/components/ProfileButton.vue'
 import { getProfileName } from '@/services/profile'
 import LineBadge from '@/components/LineBadge.vue'
@@ -269,11 +269,27 @@ onMounted(() => {
   favoritesRefreshTimer.value = setInterval(loadFavoritesData, 30000) // 30s
 })
 
-// Recharger quand les favoris changent (avec debounce implicite)
-watch(favorites, () => {
-  // Petit délai pour éviter les appels multiples lors de modifications rapides
-  setTimeout(loadFavoritesData, 100)
-}, { deep: true })
+// Changer l’ordre ne modifie pas les horaires associés aux identifiants.
+watch(() => JSON.stringify(favorites.value.map(f => f.id).sort()), loadFavoritesData)
+
+const reordering = ref(false)
+const moveAnnouncement = ref('')
+const directions = [
+  { offset: -1, label: 'Monter', arrow: '↑' },
+  { offset: 1, label: 'Descendre', arrow: '↓' }
+]
+const favoriteLabel = fav => `${fav.nomArret}, ligne ${fav.numLigne || fav.idLigne}, direction ${fav.destination}`
+
+const reorder = async (fav, offset, button) => {
+  const target = moveFavorite(fav.id, offset)
+  if (target === undefined) return
+
+  moveAnnouncement.value = `${favoriteLabel(fav)}, position ${target + 1} sur ${favorites.value.length}.`
+  // Le déplacement du nœud dans la liste peut lui faire perdre le focus.
+  await nextTick()
+  button.focus({ preventScroll: true })
+  button.scrollIntoView({ block: 'nearest' })
+}
 
 // Formater le temps d'attente pour les horaires multiples
 const formatTempsHoraire = (horaire) => {
@@ -397,14 +413,25 @@ const formatTempsHoraire = (horaire) => {
       <!-- Section Favoris -->
       <PwaStatus />
       <section>
-        <div class="flex justify-between items-end mb-3 sm:mb-4">
+        <div class="flex flex-wrap gap-2 justify-between items-center mb-3 sm:mb-4">
           <h2 class="text-base sm:text-lg font-semibold text-gray-900 dark:text-gray-100">Mes Favoris</h2>
+          <button
+            v-if="favorites.length > 1"
+            type="button"
+            :aria-expanded="reordering"
+            aria-controls="favorites-list"
+            class="min-h-11 px-3 rounded-lg border font-semibold text-sm text-gray-900 dark:text-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            @click="reordering = !reordering; moveAnnouncement = ''"
+          >
+            {{ reordering ? 'Terminer' : 'Réorganiser' }}
+            <span class="sr-only">{{ reordering ? ' la réorganisation des favoris' : ' les favoris' }}</span>
+          </button>
         </div>
 
-        <!-- Liste des favoris -->
-        <div v-if="favorites.length > 0" class="space-y-3 sm:space-y-4">
+        <p role="status" aria-atomic="true" class="sr-only">{{ moveAnnouncement }}</p>
+        <div v-if="favorites.length > 0" id="favorites-list" class="space-y-3 sm:space-y-4">
           <div
-            v-for="fav in favorites"
+            v-for="(fav, index) in favorites"
             :key="fav.id"
             class="bg-surface-light dark:bg-surface-dark rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-soft border border-gray-100 dark:border-gray-800 flex flex-wrap items-center justify-between group relative overflow-hidden"
           >
@@ -476,6 +503,25 @@ const formatTempsHoraire = (horaire) => {
               <template v-else>
                 <span class="text-sm text-gray-400">--</span>
               </template>
+            </div>
+            <div
+              v-if="reordering && favorites.length > 1"
+              role="group"
+              :aria-label="favoriteLabel(fav)"
+              class="mt-2 w-full flex flex-wrap items-center gap-2 border-t border-gray-200 dark:border-gray-700 pt-2 text-sm text-gray-900 dark:text-gray-100"
+            >
+              <span class="tabular-nums mx-auto">{{ index + 1 }} / {{ favorites.length }}</span>
+              <button
+                v-for="{ offset, label, arrow } in directions"
+                :key="offset"
+                type="button"
+                :aria-label="label + ' ' + favoriteLabel(fav) + ', position ' + (index + 1) + ' sur ' + favorites.length"
+                :aria-disabled="index + offset < 0 || index + offset >= favorites.length"
+                class="min-h-11 flex-1 px-2 rounded-lg bg-gray-100 dark:bg-gray-800 font-medium whitespace-nowrap aria-disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                @click="reorder(fav, offset, $event.currentTarget)"
+              >
+                <span aria-hidden="true">{{ arrow }}</span> {{ label }}
+              </button>
             </div>
             <NotificationTiming :favorite="fav" :notifications-supported="notificationsSupported" />
           </div>

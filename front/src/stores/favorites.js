@@ -159,6 +159,19 @@ const addFavorite = (favorite) => {
   }
 }
 
+export const moveFavorite = (id, offset) => {
+  const index = favorites.value.findIndex(f => f.id === id)
+  const target = index + offset
+  if (index < 0 || ![-1, 1].includes(offset) || target < 0 || target >= favorites.value.length) return
+
+  const reordered = [...favorites.value]
+  const [favorite] = reordered.splice(index, 1)
+  reordered.splice(target, 0, favorite)
+  favorites.value = reordered
+  persistFavorites()
+  return target
+}
+
 /**
  * Supprime un favori
  */

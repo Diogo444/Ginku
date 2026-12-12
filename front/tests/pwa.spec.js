@@ -282,3 +282,37 @@ test('ancien favori sur navigateur incompatible : réglage local disponible', as
   await expect(trigger).toContainText('8 / 1 min')
   expect(saves).toHaveLength(0)
 })
+
+test.describe('ordre des favoris', () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 740 } })
+
+  test('déplacement au clavier et au toucher, annonce, limites et persistance', async ({ page, context }) => {
+    await setup(context, {
+      initialFavorites: [stop, { ...stop, id: 'centre', nomArret: 'Centre' }, { ...stop, id: 'parc', nomArret: 'Parc' }],
+    })
+    await page.goto('/')
+    const open = page.getByRole('button', { name: 'Réorganiser les favoris' })
+    await open.tap()
+    const up = page.getByRole('button', { name: /^Monter Parc/ })
+    const down = page.getByRole('button', { name: /^Descendre Parc/ })
+    await expect(down).toBeDisabled()
+    await up.press('Enter')
+    await expect(up).toBeFocused()
+    await expect(page.getByRole('status').filter({ hasText: 'Parc' })).toHaveText('Parc, ligne T1, direction Hauts du Chazal, position 2 sur 3.')
+    await page.keyboard.press('Space')
+    await expect(up).toBeDisabled()
+    await expect(up).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(up).toHaveAccessibleName(/position 1 sur 3/)
+    await down.tap()
+    await expect(down).toBeFocused()
+    await expect(down).toHaveAccessibleName(/position 2 sur 3/)
+    await page.getByRole('button', { name: /Terminer la réorganisation/ }).tap()
+    await expect(down).toBeHidden()
+    await page.reload()
+    await open.tap()
+    await expect(page.getByRole('group', { name: /ligne T1/ })).toHaveCount(3)
+    await expect(page.getByRole('button', { name: /^Monter / })).toHaveCount(3)
+    await expect(page.getByRole('button', { name: /^Monter / }).nth(1)).toHaveAccessibleName(/^Monter Parc/)
+  })
+})

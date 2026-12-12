@@ -67,7 +67,11 @@ export function startStopNotificationsSync() {
 
   // Seuls les champs réellement transmis déclenchent une synchronisation.
   // Le flush synchrone permet à une sauvegarde explicite d'annuler son debounce.
-  watch(() => JSON.stringify(favorites.value.filter(f => f.notifyEnabled === true).map(toWatchedStop)), scheduleSync, { flush: 'sync' })
+  watch(() => {
+    // Réorganiser les cartes ne change pas les alertes à surveiller.
+    const stops = favorites.value.filter(f => f.notifyEnabled === true).map(toWatchedStop)
+    return JSON.stringify(stops.sort((a, b) => a.id.localeCompare(b.id)))
+  }, scheduleSync, { flush: 'sync' })
   syncWatchedStops().catch(() => undefined)
   if (Capacitor.getPlatform() === 'web') {
     // Réessayer après reconnexion et renouveler la durée de conservation au retour.

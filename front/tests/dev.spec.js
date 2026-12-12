@@ -478,6 +478,8 @@ test('profil : signale un refus de localStorage sans perdre la saisie ni le nom 
 
 test('accueil : affiche le pseudo enregistré après modification et rechargement', async ({ page, context }) => {
   await page.setViewportSize({ width: 320, height: 740 })
+  // Le bouton de profil doit tenir sur un petit écran même hors connexion aux polices.
+  await context.route('https://fonts.googleapis.com/**', route => route.abort())
   await mockApi(context)
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Bonjour', exact: true })).toBeVisible()

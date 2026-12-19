@@ -1,5 +1,8 @@
 import express from 'express'
 import cors from 'cors'
+import { createGeminiClient } from './clients/gemini.js'
+import { createLumaRouter } from './modules/luma/luma.routes.js'
+import { createLumaService } from './modules/luma/luma.service.js'
 import { createGinkoClient } from './clients/ginko.js'
 import { createCache } from './core/cache.js'
 import { createErrorHandler } from './core/error.middleware.js'
@@ -14,7 +17,11 @@ import { createHorairesService } from './modules/horaires/horaires.service.js'
 import { initializeWebPush } from './modules/notifications/index.js'
 
 /** Construit l’application avec sa configuration validée et un watcher à démarrer séparément. */
-export async function createApp({ apiKey, webPush, cache }, { logger = console, ginko = createGinkoClient({ apiKey, logger }) } = {}) {
+export async function createApp({ apiKey, geminiApiKey, webPush, cache }, {
+  logger = console,
+  ginko = createGinkoClient({ apiKey, logger }),
+  gemini = createGeminiClient({ apiKey: geminiApiKey, logger }),
+} = {}) {
   const app = express()
   const fetchWithCache = createCache(cache)
   const services = { ginko, fetchWithCache, ...cache }
@@ -22,6 +29,7 @@ export async function createApp({ apiKey, webPush, cache }, { logger = console, 
   const { router, watcher } = await initializeWebPush(webPush, horaires.getPassagesByName, logger)
 
   app.use(cors())
+  app.use('/api/luma', createLumaRouter(createLumaService(gemini)))
   app.use('/api/notifications', router)
   app.use('/api',
     createArretsRouter(createArretsService(services)),

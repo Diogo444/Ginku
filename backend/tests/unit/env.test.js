@@ -18,7 +18,7 @@ const vapidEnv = {
 
 test('configuration HTTP : port par défaut, port dynamique et clé obligatoire', () => {
   const { cache, ...config } = parseEnvironment(apiEnv)
-  assert.deepEqual(config, { port: 3000, apiKey: 'cle-fictive', webPush: null })
+  assert.deepEqual(config, { port: 3000, apiKey: 'cle-fictive', geminiApiKey: null, webPush: null })
   assert.deepEqual(cache, {
     defaultTtlMs: 60_000, realtimeTtlMs: 15_000, nearbyTtlMs: 30_000,
     staticTtlMs: 86_400_000, maxEntries: 2048, sweepIntervalMs: 30_000,

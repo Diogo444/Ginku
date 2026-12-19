@@ -44,7 +44,7 @@ const legalLinks = [
             <span class="material-icons-round text-xl">forum</span>
           </span>
           <span class="flex-1 min-w-0">
-            <span class="block text-sm font-semibold text-gray-900 dark:text-white">Accessibilité IA avec Luma</span>
+            <span class="block text-sm font-semibold text-gray-900 dark:text-white">Accessibilité IA avec Luma (Béta)</span>
             <span class="block mt-1 text-xs text-gray-600 dark:text-gray-300">Adapter le contraste et le thème de Ginku.</span>
           </span>
           <span class="material-icons-round shrink-0 text-gray-500 dark:text-gray-400" aria-hidden="true">chevron_right</span>

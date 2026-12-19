@@ -151,7 +151,7 @@ async function resetConversation() {
       <router-link to="/profil" aria-label="Retour à mon profil" class="grid place-items-center size-11 rounded-full">
         <span class="material-icons-round" aria-hidden="true">arrow_back</span>
       </router-link>
-      <h1 class="text-xl sm:text-2xl font-semibold">Luma · Accessibilité IA</h1>
+      <h1 class="text-xl sm:text-2xl font-semibold">Luma · Accessibilité IA (Béta)</h1>
     </header>
 
     <div class="w-full max-w-2xl mx-auto px-4 sm:px-6 py-5 flex flex-col gap-5 flex-1">

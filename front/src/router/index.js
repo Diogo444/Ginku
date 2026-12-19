@@ -29,6 +29,15 @@ const router = createRouter({
       },
     },
     {
+      path: '/profil/accessibilite-ia',
+      name: 'accessibilite-ia',
+      component: () => import('@/views/accessibilite-ia.vue'),
+      meta: {
+        title: 'Luma · Accessibilité IA — Ginku',
+        description: 'Réglez le contraste et le thème de Ginku avec Luma, votre assistante d’accessibilité.',
+      },
+    },
+    {
       path: '/',
       name: 'home',
       component: Home,

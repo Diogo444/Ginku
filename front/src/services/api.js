@@ -186,3 +186,20 @@ export async function getEtatLignes(signal) {
 export async function getMessages(idLigne, signal) {
   return getList(`/messages/${idLigne}`, { signal })
 }
+
+/** Envoie uniquement la question en cours, sans cache ni historique. */
+export async function askLuma(message, signal) {
+  try {
+    // Laisser au backend le temps de signaler son propre délai de 15 secondes.
+    const { data } = await instance.post('/luma', { message }, { signal, timeout: 20_000 })
+    if (typeof data?.reply === 'string' && data.reply.trim()) return data.reply.trim()
+  } catch (error) {
+    if (axios.isCancel(error)) throw error
+    if (error.response?.status === 429) throw new Error('Trop de demandes. Réessayez dans une minute.')
+    if (error.response?.status === 504 || error.code === 'ECONNABORTED') {
+      throw new Error('Luma a mis trop de temps à répondre.')
+    }
+    if (!error.response) throw new Error('Connexion impossible. Vérifiez votre connexion internet.')
+  }
+  throw new Error('Luma est temporairement indisponible.')
+}

@@ -629,26 +629,39 @@ test('recherche : suggestions accessibles par Tabulation et fermeture avec Écha
 
 test('Accessibilité IA : conversation au clavier depuis le profil', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 })
+  const questions = []
+  await page.route('**/api/luma', (route) => {
+    questions.push(route.request().postDataJSON())
+    return route.fulfill({ json: { reply: 'Réponse de Luma ' + questions.length } })
+  })
   await page.goto('/profil')
   await page.getByRole('link', { name: /Accessibilité IA avec Luma/ }).press('Enter')
   const input = page.getByLabel('Votre message')
   const log = page.getByRole('log', { name: 'Conversation' })
   await page.getByRole('button', { name: 'Renforcer le contraste' }).press('Enter')
   await expect(input).toBeFocused()
+  await expect(log).toContainText('Réponse de Luma 1')
   await log.getByRole('switch').press('Space')
   await expect(log.getByRole('switch')).toBeChecked()
   await input.fill('   ')
   await expect(page.getByRole('button', { name: 'Envoyer' })).toBeDisabled()
   await input.fill('Comment passer en mode sombre ?')
   await input.press('Enter')
+  await expect(log).toContainText('Réponse de Luma 2')
   await log.getByRole('combobox', { name: 'Thème' }).selectOption('dark')
   await expect(page.locator('html')).toHaveClass(/dark/)
   await input.fill('Où est l’arrêt le plus proche ?')
   await input.press('Enter')
-  await expect(log).toContainText('uniquement à adapter l’interface')
+  await expect(log).toContainText('Réponse de Luma 3')
+  expect(questions).toEqual([
+    { message: 'Renforcer le contraste' },
+    { message: 'Comment passer en mode sombre ?' },
+    { message: 'Où est l’arrêt le plus proche ?' },
+  ])
   await expect(log.getByRole('link')).toHaveCount(0)
   await input.fill('x'.repeat(500))
   await input.press('Enter')
+  await expect(log).toContainText('Réponse de Luma 4')
   await expect(log).toContainText('x'.repeat(500))
   await expect(input).toBeInViewport()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
@@ -658,6 +671,7 @@ test('Accessibilité IA : conversation au clavier depuis le profil', async ({ pa
 
 test('Accessibilité IA : envoi après réduction de la hauteur disponible', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 })
+  await page.route('**/api/luma', (route) => route.fulfill({ json: { reply: 'Utilisez le sélecteur de thème.' } }))
   await page.goto('/profil/accessibilite-ia')
   const input = page.getByLabel('Votre message')
   const send = page.getByRole('button', { name: 'Envoyer' })
@@ -671,4 +685,38 @@ test('Accessibilité IA : envoi après réduction de la hauteur disponible', asy
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
   await expect(page.getByRole('log')).toContainText('Changer de thème')
   await expect(input).toHaveValue('')
+})
+
+test('Accessibilité IA : attente, erreur et nouvel essai sans perdre le brouillon', async ({ page }) => {
+  const calls = []
+  let respond
+  const waiting = new Promise((resolve) => { respond = resolve })
+  await page.route('**/api/luma', async (route) => {
+    calls.push(route.request().postDataJSON())
+    if (calls.length === 1) {
+      await waiting
+      return route.fulfill({ status: 503, json: { error: 'Détail interne' } })
+    }
+    return route.fulfill({ json: { reply: 'Appuyez sur Tab.\n<b>Suite</b>' } })
+  })
+  await page.goto('/profil/accessibilite-ia')
+  const input = page.getByLabel('Votre message')
+  const log = page.getByRole('log')
+  await input.fill('  Comment naviguer ?  ')
+  await input.press('Enter')
+  await expect(log).toContainText('Luma prépare sa réponse')
+  await input.fill('Brouillon')
+  await input.press('Enter')
+  await expect(page.getByRole('button', { name: 'Envoyer' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Changer de thème' })).toBeDisabled()
+  respond()
+  await expect(log).toContainText('temporairement indisponible')
+  await expect(log).not.toContainText('Détail interne')
+  await log.getByRole('button', { name: 'Réessayer' }).press('Enter')
+  await expect(log).toContainText('<b>Suite</b>')
+  await expect(log.locator('b')).toHaveCount(0)
+  await expect(input).toBeFocused()
+  await expect(input).toHaveValue('Brouillon')
+  await expect(log.getByText('Comment naviguer ?', { exact: false })).toHaveCount(1)
+  expect(calls).toEqual([{ message: 'Comment naviguer ?' }, { message: 'Comment naviguer ?' }])
 })

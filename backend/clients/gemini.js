@@ -1,4 +1,5 @@
 import { GoogleGenAI } from '@google/genai'
+import { lumaInstruction } from '../config/luma.config.js'
 import { HttpError } from '../core/http-error.js'
 
 /** Chaque appel est indépendant. Aucun historique ni nouvelle tentative facturable. */
@@ -6,13 +7,13 @@ export function createGeminiClient({ apiKey, logger = console, client }) {
   if (!apiKey) return null
   const sdk = client ?? new GoogleGenAI({ apiKey })
 
-  async function generateText(input, systemInstruction) {
+  async function generateText(input) {
     let interaction
     try {
       interaction = await sdk.interactions.create({
-        model: 'gemini-helium',
+        model: 'gemini-3.5-flash-lite',
         input,
-        system_instruction: systemInstruction,
+        system_instruction: lumaInstruction,
         store: false,
         generation_config: { thinking_level: 'minimal', max_output_tokens: 256 },
       }, { timeout_ms: 15_000, retries: { strategy: 'none' } })

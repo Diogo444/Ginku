@@ -27,7 +27,7 @@ test('Luma isole son contexte et limite les appels valides par minute', async (t
   const [params, options] = create.mock.calls[0].arguments
   assert.equal(params.input, 'Salut')
   assert.match(params.system_instruction, /Luma.*accessibilité/)
-  assert.equal(params.model, 'gemini-helium')
+  assert.equal(params.model, 'gemini-3.5-flash-lite')
   assert.equal(params.store, false)
   assert.equal(params.generation_config.max_output_tokens, 256)
   assert.equal(options.timeout_ms, 15_000)
@@ -37,6 +37,7 @@ test('Luma isole son contexte et limite les appels valides par minute', async (t
   for (let i = 1; i < 20; i++) assert.equal((await ask()).status, 200)
   assert.equal((await ask()).status, 429)
   assert.equal(create.mock.callCount(), 20)
+  assert.equal(create.mock.calls[1].arguments[0].system_instruction, params.system_instruction)
   advance(60_000)
   assert.equal((await ask()).status, 200)
 })

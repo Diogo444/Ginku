@@ -496,7 +496,7 @@ test('accueil : affiche le pseudo enregistré après modification et rechargemen
   await expect(page.getByRole('heading', { name: `Bonjour ${nickname}`, exact: true })).toBeVisible()
 })
 
-async function checkEnhancedContrast(page) {
+async function checkEnhancedContrast(page, minimum = 7) {
   const samples = await page.locator('h1, h2, h3, p, label, button, select, footer a, nav a, [data-line-badge]').evaluateAll((elements) => {
     function rgb(color) { return color.match(/[\d.]+/g)?.map(Number) || [0, 0, 0, 0] }
     function luminance(channels) {
@@ -517,7 +517,7 @@ async function checkEnhancedContrast(page) {
       return { text: element.textContent.trim().slice(0, 60), ratio: (Math.max(text, surface) + 0.05) / (Math.min(text, surface) + 0.05) }
     })
   })
-  for (const sample of samples) expect(sample.ratio, sample.text).toBeGreaterThanOrEqual(7)
+  for (const sample of samples) expect(sample.ratio, sample.text).toBeGreaterThanOrEqual(minimum)
 }
 
 for (const theme of ['light', 'dark']) {
@@ -627,4 +627,384 @@ test('recherche : suggestions accessibles par Tabulation et fermeture avec Écha
   await expect(result).not.toBeVisible()
   await page.getByRole('link', { name: 'Ouvrir mon profil' }).click()
   await expect(page.getByRole('link', { name: 'Contacter le support' })).toHaveAttribute('href', 'mailto:ginku@diogo-andrade.org')
+})
+
+const lumaContext = (turn) => `00000000-0000-4000-8000-${String(turn).padStart(12, '0')}`
+
+test('Accessibilité IA : conversation au clavier depuis le profil', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  const questions = []
+  await page.route('**/api/luma', (route) => {
+    questions.push(route.request().postDataJSON())
+    return route.fulfill({ json: { reply: 'Réponse de Luma ' + questions.length, contextId: lumaContext(questions.length) } })
+  })
+  await page.goto('/profil')
+  await page.getByRole('link', { name: /Accessibilité IA avec Luma/ }).press('Enter')
+  const input = page.getByLabel('Votre message')
+  const log = page.getByRole('log', { name: 'Conversation' })
+  await page.getByRole('button', { name: 'Renforcer le contraste' }).press('Enter')
+  await expect(input).toBeFocused()
+  await expect(log).toContainText('Réponse de Luma 1')
+  await log.getByRole('switch').press('Space')
+  await expect(log.getByRole('switch')).toBeChecked()
+  await input.fill('   ')
+  await expect(page.getByRole('button', { name: 'Envoyer' })).toBeDisabled()
+  await input.fill('Comment passer en mode sombre ?')
+  await input.press('Enter')
+  await expect(log).toContainText('Réponse de Luma 2')
+  await log.getByRole('combobox', { name: 'Thème' }).selectOption('dark')
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await input.fill('Où est l’arrêt le plus proche ?')
+  await input.press('Enter')
+  await expect(log).toContainText('Réponse de Luma 3')
+  expect(questions.map(({ message, contextId, actionResults }) => ({ message, contextId, actionResults }))).toEqual([
+    { message: 'Renforcer le contraste', contextId: null, actionResults: [] },
+    { message: 'Comment passer en mode sombre ?', contextId: lumaContext(1), actionResults: [] },
+    { message: 'Où est l’arrêt le plus proche ?', contextId: lumaContext(2), actionResults: [] },
+  ])
+  await expect(log.getByRole('link')).toHaveCount(0)
+  await input.fill('x'.repeat(500))
+  await input.press('Enter')
+  await expect(log).toContainText('Réponse de Luma 4')
+  await expect(log).toContainText('x'.repeat(500))
+  await expect(input).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+  await page.getByRole('link', { name: 'Retour à mon profil' }).press('Enter')
+  await expect(page).toHaveURL(/\/profil$/)
+})
+
+test('Accessibilité IA : envoi après réduction de la hauteur disponible', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.route('**/api/luma', (route) => route.fulfill({ json: { reply: 'Utilisez le sélecteur de thème.' } }))
+  await page.goto('/profil/accessibilite-ia')
+  const input = page.getByLabel('Votre message')
+  const send = page.getByRole('button', { name: 'Envoyer' })
+  await input.fill('Changer de thème')
+  await page.setViewportSize({ width: 360, height: 360 })
+  await expect(send).toBeInViewport({ ratio: 1 })
+  await input.press('Tab')
+  await expect(send).toBeFocused()
+  await expect(send).toHaveCSS('outline-style', 'solid')
+  const box = await send.boundingBox()
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  await expect(page.getByRole('log')).toContainText('Changer de thème')
+  await expect(input).toHaveValue('')
+})
+
+test('Accessibilité IA : attente, erreur et nouvel essai sans perdre le brouillon', async ({ page }) => {
+  const calls = []
+  let respond
+  const waiting = new Promise((resolve) => { respond = resolve })
+  await page.route('**/api/luma', async (route) => {
+    calls.push(route.request().postDataJSON())
+    if (calls.length === 1) {
+      await waiting
+      return route.fulfill({ status: 503, json: { error: 'Détail interne' } })
+    }
+    return route.fulfill({ json: { reply: 'Appuyez sur Tab.\n<b>Suite</b>' } })
+  })
+  await page.goto('/profil/accessibilite-ia')
+  const input = page.getByLabel('Votre message')
+  const log = page.getByRole('log')
+  await input.fill('  Comment naviguer ?  ')
+  await input.press('Enter')
+  await expect(log).toContainText('Luma prépare sa réponse')
+  await input.fill('Brouillon')
+  await input.press('Enter')
+  await expect(page.getByRole('button', { name: 'Envoyer' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Changer de thème' })).toBeDisabled()
+  respond()
+  await expect(log).toContainText('temporairement indisponible')
+  await expect(log).not.toContainText('Détail interne')
+  await log.getByRole('button', { name: 'Réessayer' }).press('Enter')
+  await expect(log).toContainText('<b>Suite</b>')
+  await expect(log.locator('b')).toHaveCount(0)
+  await expect(input).toBeFocused()
+  await expect(input).toHaveValue('Brouillon')
+  await expect(log.getByText('Comment naviguer ?', { exact: false })).toHaveCount(1)
+  expect(calls.map(({ message, contextId, actionResults }) => ({ message, contextId, actionResults }))).toEqual([
+    { message: 'Comment naviguer ?', contextId: null, actionResults: [] },
+    { message: 'Comment naviguer ?', contextId: null, actionResults: [] },
+  ])
+})
+
+test('Accessibilité IA : actions combinées, confirmation et persistance dans le profil', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  const calls = []
+  await page.route('**/api/luma', (route) => {
+    calls.push(route.request().postDataJSON())
+    const enabled = calls.length === 1
+    return route.fulfill({ json: {
+      reply: 'Vous pouvez modifier ces réglages dans Ginku.',
+      contextId: lumaContext(calls.length),
+      actions: [
+        { name: 'set_theme', theme: enabled ? 'dark' : 'light' },
+        { name: 'set_high_contrast', enabled },
+      ],
+    } })
+  })
+  await page.goto('/profil/accessibilite-ia')
+  const input = page.getByLabel('Votre message')
+  const log = page.getByRole('log')
+  // Les actions sont reconnues grâce à leur nom, même sans les mots des raccourcis.
+  await input.fill('Adapte mon affichage pour la soirée.')
+  await input.press('Enter')
+  await expect(log).toContainText('Le thème sombre est activé.')
+  await expect(log).toContainText('Le contraste élevé est activé.')
+  await expect(log.getByRole('combobox', { name: 'Thème' })).toHaveValue('dark')
+  await expect(log.getByRole('switch', { name: 'Contraste élevé' })).toBeChecked()
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/)
+  await expect(page.locator('html')).toHaveClass(/high-contrast/)
+  await expect(input).toBeFocused()
+  await input.fill('Annule ces deux changements.')
+  await input.press('Enter')
+  await expect(log).toContainText('Le thème clair est activé.')
+  await expect(log).toContainText('Le contraste élevé est désactivé.')
+  await page.getByRole('link', { name: 'Retour à mon profil' }).click()
+  await expect(page.getByRole('combobox', { name: 'Thème' })).toHaveValue('light')
+  await expect(page.getByRole('switch', { name: 'Contraste élevé' })).not.toBeChecked()
+  await page.reload()
+  await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
+  await expect(page.locator('html')).not.toHaveClass(/high-contrast/)
+  expect(calls).toHaveLength(2)
+  expect(calls[1]).toMatchObject({
+    message: 'Annule ces deux changements.',
+    contextId: lumaContext(1),
+    actionResults: [
+      { name: 'set_theme', status: 'saved' },
+      { name: 'set_high_contrast', status: 'saved' },
+    ],
+  })
+})
+
+test('Accessibilité IA : un lot invalide ne modifie aucun réglage local', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.route('**/api/luma', (route) => route.fulfill({ json: {
+    reply: 'Réglages.',
+    actions: [
+      { name: 'set_theme', theme: 'dark' },
+      { name: 'set_high_contrast', enabled: 'false' },
+    ],
+  } }))
+  await page.goto('/profil/accessibilite-ia')
+  await page.getByLabel('Votre message').fill('Adapte mon affichage.')
+  await page.getByLabel('Votre message').press('Enter')
+  await expect(page.getByRole('log')).toContainText('Luma a proposé un réglage non valide.')
+  await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
+  await expect(page.locator('html')).not.toHaveClass(/high-contrast/)
+})
+
+test('Accessibilité IA : confirme chaque résultat réel en cas d’échec de sauvegarde', async ({ page, context }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await context.addInitScript(() => {
+    const setItem = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'CapacitorStorage.ginku-high-contrast') throw new DOMException('Stockage bloqué', 'QuotaExceededError')
+      return setItem.call(this, key, value)
+    }
+  })
+  const calls = []
+  await page.route('**/api/luma', (route) => {
+    calls.push(route.request().postDataJSON())
+    return route.fulfill({ json: calls.length > 1
+      ? { reply: 'Le contraste a échoué.', contextId: lumaContext(2) }
+      : {
+        reply: 'Réglages.',
+        contextId: lumaContext(1),
+        actions: [
+          { name: 'set_theme', theme: 'dark' },
+          { name: 'set_high_contrast', enabled: true },
+        ],
+      },
+    })
+  })
+  await page.goto('/profil/accessibilite-ia')
+  await page.getByLabel('Votre message').fill('Adapte mon affichage.')
+  await page.getByLabel('Votre message').press('Enter')
+  const log = page.getByRole('log')
+  await expect(log).toContainText('Le thème sombre est activé.')
+  await expect(log).toContainText('Impossible de modifier le contraste élevé.')
+  await expect(log.getByRole('switch', { name: 'Contraste élevé' })).not.toBeChecked()
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/)
+  await expect(page.locator('html')).not.toHaveClass(/high-contrast/)
+  await page.getByLabel('Votre message').fill('Est-ce que cela a fonctionné ?')
+  await page.getByLabel('Votre message').press('Enter')
+  await expect(log).toContainText('Le contraste a échoué.')
+  expect(calls[1]).toMatchObject({
+    message: 'Est-ce que cela a fonctionné ?',
+    contextId: lumaContext(1),
+    actionResults: [
+      { name: 'set_theme', status: 'saved' },
+      { name: 'set_high_contrast', status: 'failed' },
+    ],
+  })
+})
+
+test('Accessibilité IA : nouvelle conversation, départ de la page et reprise après expiration', async ({ page }) => {
+  const calls = []
+  await page.route('**/api/luma', (route) => {
+    calls.push(route.request().postDataJSON())
+    if (calls.length === 2) return route.fulfill({ status: 409, json: { error: 'Expiré' } })
+    return route.fulfill({ json: { reply: 'Réponse ' + calls.length, contextId: lumaContext(calls.length) } })
+  })
+  await page.goto('/profil/accessibilite-ia')
+  const input = page.getByLabel('Votre message')
+  const log = page.getByRole('log')
+  await input.fill('Première conversation')
+  await input.press('Enter')
+  await expect(log).toContainText('Réponse 1')
+  await input.fill('Suite')
+  await input.press('Enter')
+  await expect(log).toContainText('La mémoire de Luma a expiré')
+  await expect(page.getByRole('button', { name: 'Envoyer' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Nouvelle conversation' }).press('Enter')
+  await expect(log).not.toContainText('Première conversation')
+  await expect(input).toBeFocused()
+  await input.fill('Nouveau contexte')
+  await input.press('Enter')
+  await expect(log).toContainText('Réponse 3')
+  await page.getByRole('link', { name: 'Retour à mon profil' }).click()
+  await page.getByRole('link', { name: /Accessibilité IA avec Luma/ }).click()
+  await expect(log).not.toContainText('Nouveau contexte')
+  await input.fill('Après navigation')
+  await input.press('Enter')
+  await expect(log).toContainText('Réponse 4')
+  expect(calls.map(({ contextId }) => contextId)).toEqual([null, lumaContext(1), null, null])
+})
+
+test('Accessibilité IA : couleurs demandées, contraste corrigé, mémoire et persistance', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  const calls = []
+  await page.route('**/api/luma', (route) => {
+    calls.push(route.request().postDataJSON())
+    const actions = [
+      { name: 'set_theme_colors', colors: {
+        background: '#000000', text: '#FFFFFF', surface: '#FF0000', surfaceText: '#0000FF',
+        button: '#FFFF00', buttonText: '#FFFFFF', accent: '#000000', border: '#000000',
+        navigation: '#FFFFFF', navigationText: '#FFFFFF',
+      } },
+      { name: 'set_theme_colors', colors: { background: '#FFFFFF' } },
+      { name: 'reset_theme_colors' },
+    ]
+    return route.fulfill({ json: { reply: 'Couleurs.', contextId: lumaContext(calls.length), actions: [actions[calls.length - 1]] } })
+  })
+  await page.goto('/profil/accessibilite-ia')
+  const input = page.getByLabel('Votre message')
+  const log = page.getByRole('log')
+  await input.fill('Fond noir, texte blanc, cartes rouges et boutons jaunes.')
+  await input.press('Enter')
+  await expect(log).toContainText('La palette personnalisée est appliquée.')
+  await expect(log).toContainText('Couleurs ajustées pour la lisibilité')
+  await expect(page.locator('html')).toHaveClass(/custom-theme/)
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(0, 0, 0)')
+  await expect(page.getByRole('button', { name: 'Envoyer' })).toHaveCSS('background-color', 'rgb(255, 255, 0)')
+  await checkEnhancedContrast(page, 4.5)
+
+  await input.fill('Mets maintenant le fond en blanc.')
+  await input.press('Enter')
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(log).toContainText('Texte principal #')
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('CapacitorStorage.ginku-custom-colors')).background)).toBe('#FFFFFF')
+  const previous = calls[1].actionResults[0]
+  expect(previous.colors).toMatchObject({ background: '#000000', text: '#FFFFFF', surface: '#FF0000', button: '#FFFF00' })
+  expect(previous.colors.surfaceText).not.toBe('#0000FF')
+  expect(previous.colors.buttonText).not.toBe('#FFFFFF')
+  expect(calls[1].appearance.colors).toMatchObject(previous.colors)
+  await checkEnhancedContrast(page, 4.5)
+
+  await page.getByRole('link', { name: 'Retour à mon profil' }).click()
+  await expect(page.getByRole('combobox', { name: 'Thème' })).toHaveValue('custom')
+  await page.reload()
+  await expect(page.locator('html')).toHaveClass(/custom-theme/)
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await checkEnhancedContrast(page, 4.5)
+  await page.getByRole('link', { name: /Accessibilité IA avec Luma/ }).click()
+  await input.fill('Rétablis les couleurs d’origine.')
+  await input.press('Enter')
+  await expect(log).toContainText('Les couleurs d’origine sont rétablies.')
+  await expect(page.locator('html')).not.toHaveClass(/custom-theme/)
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('CapacitorStorage.ginku-custom-colors'))).toBeNull()
+})
+
+test('Profil : personnalisation manuelle, priorité du contraste élevé et retour au thème standard', async ({ page, context }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await mockApi(context)
+  await page.goto('/profil')
+  await page.locator('summary').filter({ hasText: 'Couleurs personnalisées' }).press('Enter')
+  await page.getByLabel('Fond de page', { exact: true }).fill('#FF0000')
+  await page.getByLabel('Texte principal', { exact: true }).fill('#0000FF')
+  await page.getByRole('button', { name: 'Appliquer les couleurs' }).press('Enter')
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 0, 0)')
+  await expect(page.getByLabel('Texte principal', { exact: true })).not.toHaveValue('#0000FF')
+  await checkEnhancedContrast(page, 4.5)
+  const contrast = page.getByRole('switch', { name: 'Contraste élevé' })
+  await contrast.click()
+  await expect(page.locator('html')).toHaveClass(/high-contrast/)
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await contrast.click()
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 0, 0)')
+  await page.getByRole('combobox', { name: 'Thème' }).selectOption('dark')
+  await expect(page.locator('html')).not.toHaveClass(/custom-theme/)
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/)
+})
+
+test('Luma : texte noir sur un thème sombre produit des surfaces claires distinctes', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.route('**/api/luma', (route) => route.fulfill({ json: {
+    reply: 'Couleurs.', contextId: lumaContext(1), actions: [{ name: 'set_theme_colors', colors: { text: '#000000' } }],
+  } }))
+  await page.goto('/profil/accessibilite-ia')
+  await page.getByLabel('Votre message').fill('Mets le texte en noir.')
+  await page.getByLabel('Votre message').press('Enter')
+  await expect(page.getByRole('log')).toContainText('La palette personnalisée est appliquée.')
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(248, 250, 252)')
+  await expect(page.locator('.bottom-nav')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(page.getByRole('heading', { name: 'Luma · Accessibilité IA' })).toHaveCSS('color', 'rgb(0, 0, 0)')
+  await expect(page.getByRole('button', { name: 'Envoyer' })).toHaveCSS('background-color', 'rgb(197, 45, 69)')
+  await checkEnhancedContrast(page, 4.5)
+})
+
+test('Luma : liens, icônes, champs et présentation sont personnalisés indépendamment', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.setViewportSize({ width: 390, height: 844 })
+  const calls = []
+  await page.route('**/api/luma', (route) => {
+    calls.push(route.request().postDataJSON())
+    return route.fulfill({ json: { reply: 'Apparence.', contextId: lumaContext(calls.length),
+      actions: calls.length === 1 ? [
+        { name: 'set_theme_colors', colors: { icon: '#008000', link: '#0000FF', heading: '#800080', input: '#FFFFCC', inputText: '#000000', secondaryButton: '#DDDDFF' } },
+        { name: 'set_interface_style', style: { textSize: 20, headingSize: 30, iconSize: 30, buttonHeight: 56, buttonRadius: 4, buttonTextSize: 18, linkSize: 18, underlineLinks: true, fieldTextSize: 22 } },
+      ] : [{ name: 'reset_interface_style' }, { name: 'reset_theme_colors' }],
+    } })
+  })
+  await page.goto('/profil/accessibilite-ia')
+  const input = page.getByLabel('Votre message')
+  const log = page.getByRole('log')
+  await input.fill('Personnalise les éléments de Ginku.')
+  await input.press('Enter')
+  await expect(log).toContainText('Présentation personnalisée')
+  const heading = page.getByRole('heading', { name: 'Luma · Accessibilité IA' })
+  await expect(heading).toHaveCSS('font-size', '30px')
+  await expect(heading).toHaveCSS('color', 'rgb(128, 0, 128)')
+  await expect(input).toHaveCSS('font-size', '22px')
+  await expect(input).toHaveCSS('background-color', 'rgb(255, 255, 204)')
+  const send = page.getByRole('button', { name: 'Envoyer' })
+  await expect(send).toHaveCSS('min-height', '56px')
+  await expect(send).toHaveCSS('border-radius', '4px')
+  await expect(send).toHaveCSS('font-size', '18px')
+  await expect(page.locator('footer a').first()).toHaveCSS('color', 'rgb(0, 0, 255)')
+  await expect(page.locator('footer a').first()).toHaveCSS('font-size', '18px')
+  await expect(page.locator('header .material-icons-round')).toHaveCSS('font-size', '30px')
+  await expect(page.locator('header .material-icons-round')).toHaveCSS('color', 'rgb(0, 128, 0)')
+  await expect(page.getByRole('button', { name: 'Changer de thème' })).toHaveCSS('background-color', 'rgb(221, 221, 255)')
+  await checkEnhancedContrast(page, 4.5)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+  await page.reload()
+  await expect(heading).toHaveCSS('font-size', '30px')
+  await expect(input).toHaveCSS('font-size', '22px')
+  await input.fill('Rétablis toute la présentation.')
+  await input.press('Enter')
+  await expect(log).toContainText('La présentation d’origine est rétablie.')
+  await expect(page.locator('html')).not.toHaveAttribute('data-interface-style')
+  await expect(page.locator('html')).not.toHaveClass(/custom-theme/)
 })

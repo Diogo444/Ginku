@@ -13,7 +13,7 @@ defineOptions({ name: 'PolitiqueConfidentialiteView' })
         Politique de confidentialité
       </h1>
       <p class="mt-3 text-sm text-gray-500 dark:text-gray-400">
-        Dernière mise à jour : 6 octobre 2026
+        Dernière mise à jour : 19 décembre 2026
       </p>
     </header>
 
@@ -123,6 +123,15 @@ defineOptions({ name: 'PolitiqueConfidentialiteView' })
           Les informations de transport sont obtenues auprès de l’API Ginko. Si vous
           choisissez d’ouvrir un itinéraire dans Google Maps ou un autre lien externe,
           la politique de confidentialité du service concerné s’applique.
+        </p>
+        <p class="mt-3">
+          Lorsque vous utilisez Luma, vos messages, le contexte de la conversation,
+          vos préférences d’apparence et les résultats des réglages demandés sont transmis à Google Gemini pour générer les réponses.
+          Ginku conserve temporairement les échanges récents en mémoire sur son serveur,
+          jusqu’à 30 minutes après chaque réponse. L’API Gemini est appelée avec son option
+          de stockage des interactions désactivée. Quitter la page ou commencer une nouvelle
+          conversation efface l’historique affiché et démarre un nouveau contexte.
+          Évitez de communiquer des informations personnelles à Luma.
         </p>
       </section>
 

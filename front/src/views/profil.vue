@@ -4,7 +4,9 @@ import ProfileIdentity from '@/components/ProfileIdentity.vue'
 import ContrastSetting from '@/components/ContrastSetting.vue'
 import DataExport from '@/components/DataExport.vue'
 import DataImport from '@/components/DataImport.vue'
-import { isDark, setTheme } from '@/stores/theme'
+import ThemeSetting from '@/components/ThemeSetting.vue'
+import ColorSetting from '@/components/ColorSetting.vue'
+import InterfaceSetting from '@/components/InterfaceSetting.vue'
 
 defineOptions({ name: 'ProfilPage' })
 
@@ -32,26 +34,21 @@ const legalLinks = [
           <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">Ginku, à votre façon.</p>
         </div>
 
-        <div class="rounded-2xl bg-surface-light dark:bg-surface-dark p-4 sm:p-5 shadow-soft border border-gray-100 dark:border-gray-800">
-          <div class="flex items-center gap-3">
-            <span class="w-11 h-11 shrink-0 rounded-xl bg-primary/10 text-primary flex items-center justify-center" aria-hidden="true">
-              <span class="material-icons-round text-xl">palette</span>
-            </span>
-            <label for="profile-theme" class="flex-1 min-w-0 font-semibold text-sm text-gray-900 dark:text-white">Thème</label>
-            <select
-              id="profile-theme"
-              :value="isDark ? 'dark' : 'light'"
-              class="w-28 shrink-0 min-h-11 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-base text-gray-900 dark:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              @change="setTheme($event.target.value)"
-            >
-              <option value="light">Clair</option>
-              <option value="dark">Sombre</option>
-            </select>
-          </div>
-          
-        </div>
-
+        <ThemeSetting />
+        <ColorSetting />
+        <InterfaceSetting />
         <ContrastSetting />
+        <router-link to="/profil/accessibilite-ia"
+          class="flex items-center gap-3 min-h-11 rounded-2xl bg-surface-light dark:bg-surface-dark p-4 sm:p-5 shadow-soft border border-gray-100 dark:border-gray-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+          <span class="w-11 h-11 shrink-0 rounded-xl bg-primary/10 text-primary flex items-center justify-center" aria-hidden="true">
+            <span class="material-icons-round text-xl">forum</span>
+          </span>
+          <span class="flex-1 min-w-0">
+            <span class="block text-sm font-semibold text-gray-900 dark:text-white">Accessibilité IA avec Luma (Béta)</span>
+            <span class="block mt-1 text-xs text-gray-600 dark:text-gray-300">Adapter le contraste et le thème de Ginku.</span>
+          </span>
+          <span class="material-icons-round shrink-0 text-gray-500 dark:text-gray-400" aria-hidden="true">chevron_right</span>
+        </router-link>
       </section>
 
       <section aria-labelledby="data-title" class="space-y-3">

@@ -31,6 +31,8 @@ export function parseEnvironment(env) {
   const port = parsePort(env.PORT)
   const apiKey = env.APIKEY?.trim()
   if (!apiKey) throw new Error('APIKEY est obligatoire pour accéder à Ginko')
+  // GEMINI_API_KEY est facultative pour pouvoir utiliser Ginku sans Luma.
+  const geminiApiKey = env.GEMINI_API_KEY?.trim() || null
   const cache = parseCacheConfig(env)
 
   const publicKey = env.VAPID_PUBLIC_KEY?.trim()
@@ -39,13 +41,14 @@ export function parseEnvironment(env) {
   const vapid = publicKey && privateKey && subject ? { publicKey, privateKey, subject } : null
 
   // Une configuration partielle désactive Web Push comme auparavant.
-  if (!vapid) return { port, apiKey, cache, webPush: null }
+  if (!vapid) return { port, apiKey, geminiApiKey, cache, webPush: null }
 
   const path = env.WEB_PUSH_STORE_PATH || DEFAULT_STORE_PATH
   if (path.includes('\0')) throw new Error('WEB_PUSH_STORE_PATH contient un caractère invalide')
   return {
     port,
     apiKey,
+    geminiApiKey,
     cache,
     webPush: { vapid, origins: parseOrigins(env.WEB_PUSH_ORIGINS), storePath: resolve(path) },
   }

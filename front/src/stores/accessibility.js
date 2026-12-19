@@ -27,16 +27,18 @@ export function initializeAccessibility() {
 }
 
 export async function setHighContrast(enabled) {
-  if (contrastPending.value) return
+  if (contrastPending.value) return false
   const previous = isHighContrast.value
   contrastPending.value = true
   contrastError.value = ''
   applyContrast(enabled)
   try {
     await Preferences.set({ key: STORAGE_KEY, value: String(enabled) })
+    return true
   } catch {
     applyContrast(previous)
     contrastError.value = 'Le contraste n’a pas pu être enregistré. Réessayez.'
+    return false
   } finally {
     contrastPending.value = false
   }

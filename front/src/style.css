@@ -1,5 +1,7 @@
 @import 'tailwindcss';
 @import './high-contrast.css';
+@import './custom-theme.css';
+@import './interface-style.css';
 
 /* Activer le dark mode basé sur la classe .dark */
 @custom-variant dark (&:where(.dark, .dark *));

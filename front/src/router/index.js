@@ -29,10 +29,19 @@ const router = createRouter({
       },
     },
     {
+      path: '/profil/accessibilite-ia',
+      name: 'accessibilite-ia',
+      component: () => import('@/views/accessibilite-ia.vue'),
+      meta: {
+        title: 'Luma · Accessibilité IA (Béta) — Ginku',
+        description: 'Réglez le contraste et le thème de Ginku avec Luma, votre assistante d’accessibilité.',
+      },
+    },
+    {
       path: '/',
       name: 'home',
       component: Home,
-      meta: { 
+      meta: {
         title: 'Ginku — Horaires bus et tram en temps réel à Besançon',
         description: 'Consultez les horaires de bus et tramway Ginko en temps réel à Besançon et dans le Grand Besançon. Lignes, arrêts, favoris et infos trafic, tout en un clic.'
       },
@@ -50,7 +59,7 @@ const router = createRouter({
       path: '/lignes',
       name: 'lignes',
       component: Lignes,
-      meta: { 
+      meta: {
         title: 'Toutes les lignes — Ginku',
         description: 'Découvrez toutes les lignes de bus et tramway Ginko à Besançon. Consultez les horaires en temps réel et les itinéraires.'
       },
@@ -59,7 +68,7 @@ const router = createRouter({
       path: '/arret/:nom',
       name: 'ArretNomView',
       component: Arret,
-      meta: { 
+      meta: {
         title: 'Arrêt — Ginku',
         description: 'Consultez les horaires en temps réel à cet arrêt Ginko à Besançon.'
       },
@@ -69,7 +78,7 @@ const router = createRouter({
       name: 'ArretFromLigneView',
       component: ArretFromLigne,
       props: true,
-      meta: { 
+      meta: {
         title: 'Arrêts de la ligne — Ginku',
         description: 'Liste des arrêts et horaires de cette ligne Ginko à Besançon.'
       },
@@ -78,7 +87,7 @@ const router = createRouter({
       path: '/infos',
       name: 'InfosTrafic',
       component: InfosTrafic,
-      meta: { 
+      meta: {
         title: 'Infos trafic — Ginku',
         description: 'Consultez les informations de trafic en temps réel du réseau Ginko à Besançon : perturbations, incidents et messages importants.'
       },
@@ -101,7 +110,7 @@ const router = createRouter({
       name: 'MessagePage',
       component: Message,
       props: true,
-      meta: { 
+      meta: {
         title: 'Messages ligne — Ginku',
         description: 'Messages et informations spécifiques à cette ligne Ginko.'
       },

@@ -6,7 +6,7 @@ import { parseEnvironment } from '../../config/env.js'
 
 export const fakeKey = 'cle-ginko-fictive'
 
-export async function startBackend(t, cacheEnv = {}) {
+export async function startBackend(t, cacheEnv = {}, gemini) {
   const config = parseEnvironment({ APIKEY: fakeKey, ...cacheEnv })
   const calls = []
   const errors = t.mock.fn()
@@ -27,7 +27,7 @@ export async function startBackend(t, cacheEnv = {}) {
     },
   })
 
-  const { app } = await createApp(config, { ginko, logger })
+  const { app } = await createApp(config, { ginko, gemini, logger })
   const server = app.listen(0, '127.0.0.1')
   t.after(() => new Promise((resolve, reject) => {
     server.close((error) => error ? reject(error) : resolve())

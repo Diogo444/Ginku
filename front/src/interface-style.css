@@ -1,0 +1,45 @@
+/* Réglages typographiques indépendants des couleurs, actifs aussi en contraste élevé. */
+html[data-interface-style] {
+  --ui-text-scale: 1;
+  --text-xs: calc(.75rem * var(--ui-text-scale));
+  --text-sm: calc(.875rem * var(--ui-text-scale));
+  --text-base: calc(1rem * var(--ui-text-scale));
+  --text-lg: calc(1.125rem * var(--ui-text-scale));
+  --text-xl: calc(1.25rem * var(--ui-text-scale));
+  --text-2xl: calc(1.5rem * var(--ui-text-scale));
+  --text-3xl: calc(1.875rem * var(--ui-text-scale));
+  --text-4xl: calc(2.25rem * var(--ui-text-scale));
+  --bottom-nav-base-height: max(64px, calc(var(--ui-navigation-icon-size, var(--ui-icon-size, 24px)) + var(--ui-navigation-text-size, calc(10px * var(--ui-text-scale))) * 1.6 + 24px));
+}
+html[data-interface-style~="fontFamily"] :where(*):not(.material-icons-round) { font-family: var(--ui-font-family) !important; }
+html[data-interface-style~="textSize"] body { font-size: var(--ui-text-size); }
+html[data-interface-style~="textSize"] :where([class~="text-[9px]"], [class~="text-[10px]"]) { font-size: calc(10px * var(--ui-text-scale)); }
+html[data-interface-style~="textSize"] :where([class~="text-[11px]"], [class~="text-[13px]"]) { font-size: calc(12px * var(--ui-text-scale)); }
+html[data-interface-style~="textSize"] :where([class~="text-[15px]"]) { font-size: calc(15px * var(--ui-text-scale)); }
+html[data-interface-style~="textSize"] .material-icons-round {
+  --text-xs: .75rem; --text-sm: .875rem; --text-base: 1rem; --text-lg: 1.125rem;
+  --text-xl: 1.25rem; --text-2xl: 1.5rem; --text-3xl: 1.875rem; --text-4xl: 2.25rem;
+}
+html[data-interface-style~="headingSize"] h1 { font-size: var(--ui-heading-size) !important; }
+html[data-interface-style~="headingSize"] h2 { font-size: calc(var(--ui-heading-size) * .85) !important; }
+html[data-interface-style~="headingSize"] :where(h3, h4, h5, h6) { font-size: calc(var(--ui-heading-size) * .72) !important; }
+html[data-interface-style~="textWeight"] :where(p, label, li, span:not(.material-icons-round)):not([class*="font-bold"], [class*="font-semibold"]) { font-weight: var(--ui-text-weight); }
+html[data-interface-style~="lineHeight"] :where(p, label, li, h1, h2, h3, a, button, input, select, textarea) { line-height: var(--ui-line-height) !important; }
+html[data-interface-style~="letterSpacing"] :where(p, label, li, h1, h2, h3, a, button, input, select, textarea) { letter-spacing: var(--ui-letter-spacing) !important; }
+
+/* Les contrôles gardent des zones tactiles confortables lorsque leur texte grandit. */
+html[data-interface-style~="buttonTextSize"] :where(button:not([role="switch"]), a.bg-primary, a[class~="bg-primary/10"]):not(.bottom-nav-item) { font-size: var(--ui-button-text-size) !important; }
+html[data-interface-style~="buttonWeight"] :where(button:not([role="switch"]), a.bg-primary, a[class~="bg-primary/10"]) { font-weight: var(--ui-button-weight) !important; }
+html[data-interface-style~="buttonHeight"] :where(button:not([role="switch"]), a.bg-primary, a[class~="bg-primary/10"]) { min-height: var(--ui-button-height) !important; }
+html[data-interface-style~="buttonRadius"] :where(button:not([role="switch"]), a.bg-primary, a[class~="bg-primary/10"]) { border-radius: var(--ui-button-radius) !important; }
+html[data-interface-style~="linkSize"] :where(a:not(.bottom-nav-item, .bg-primary, [class~="bg-primary/10"]), a:not(.bottom-nav-item, .bg-primary, [class~="bg-primary/10"]) span:not(.material-icons-round)) { font-size: var(--ui-link-size) !important; }
+html[data-interface-style~="linkWeight"] :where(a:not(.bottom-nav-item, .bg-primary, [class~="bg-primary/10"]), a:not(.bottom-nav-item, .bg-primary, [class~="bg-primary/10"]) span:not(.material-icons-round)) { font-weight: var(--ui-link-weight) !important; }
+html[data-underline-links] :where(a:not(.bottom-nav-item, .bg-primary, [class~="bg-primary/10"])) { text-decoration: underline !important; text-underline-offset: .15em; }
+html[data-interface-style~="iconSize"] .material-icons-round { font-size: var(--ui-icon-size) !important; }
+html[data-interface-style~="navigationIconSize"] .bottom-nav-item .material-icons-round { font-size: var(--ui-navigation-icon-size) !important; }
+html[data-interface-style~="navigationTextSize"] .bottom-nav-item > span:not(.material-icons-round) { font-size: var(--ui-navigation-text-size) !important; }
+html[data-interface-style] .bottom-nav-item > span:not(.material-icons-round) { line-height: 1.2; overflow-wrap: anywhere; }
+html[data-interface-style~="fieldHeight"] :where(input:not([type="color"], [type="checkbox"], [type="radio"]), select, textarea) { min-height: var(--ui-field-height) !important; }
+html[data-interface-style~="fieldRadius"] :where(input:not([type="color"], [type="checkbox"], [type="radio"]), select, textarea) { border-radius: var(--ui-field-radius) !important; }
+html[data-interface-style~="fieldTextSize"] :where(input:not([type="color"], [type="checkbox"], [type="radio"]), select, textarea) { font-size: var(--ui-field-text-size) !important; }
+html[data-interface-style] :where(button, a, label, p, h1, h2, h3) { overflow-wrap: anywhere; }

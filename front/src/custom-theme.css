@@ -1,0 +1,142 @@
+/* Les couleurs sont calculées dans colorPalette.js. Chaque surface possède ses
+   propres couleurs lisibles, et le contraste élevé garde la priorité. */
+html.custom-theme:not(.high-contrast) {
+  --color-primary: var(--custom-button);
+  --color-primary-soft: var(--custom-surface);
+  --color-background-light: var(--custom-background);
+  --color-background-dark: var(--custom-background);
+  --color-surface-light: var(--custom-surface);
+  --color-surface-dark: var(--custom-surface);
+}
+
+html.custom-theme:not(.high-contrast),
+.custom-theme:not(.high-contrast) :where([class*="bg-background-"]) {
+  --scope-text: var(--custom-text);
+  --scope-secondary: var(--custom-secondary-text);
+  --scope-heading: var(--custom-heading);
+  --scope-link: var(--custom-link);
+  --scope-icon: var(--custom-icon);
+  --scope-accent: var(--custom-accent);
+  --scope-border: var(--custom-border);
+  --scope-focus: var(--custom-focus);
+  background-color: var(--custom-background) !important;
+  color: var(--scope-text);
+}
+
+.custom-theme:not(.high-contrast) body {
+  background-color: var(--custom-background);
+  color: var(--scope-text);
+}
+
+/* Cibles de fond réelles, sans transformer les survols des boutons en cartes. */
+.custom-theme:not(.high-contrast) :where(
+  [class~="bg-surface-light"], [class~="dark:bg-surface-dark"], [class~="bg-white"],
+  [class~="bg-gray-50"], [class~="bg-gray-50/80"], [class~="bg-gray-100"],
+  [class~="bg-gray-200"], [class~="bg-gray-300"], [class~="dark:bg-gray-800"],
+  [class~="dark:bg-gray-800/50"], [class~="dark:bg-gray-800/60"], [class~="dark:bg-gray-900"],
+  [class~="dark:bg-gray-900/10"], [class~="dark:bg-gray-900/30"],
+  [class~="bg-primary/10"], .bg-primary-soft, [class~="dark:bg-primary/15"],
+  [class*="bg-red-"], [class*="bg-rose-"], [class*="bg-green-"],
+  [class*="bg-blue-"], [class*="bg-yellow-"], [class*="bg-orange-"],
+  [class*="bg-teal-"], [class*="bg-purple-"], [class*="bg-amber-"], [class*="bg-cyan-"]
+):not([data-line-badge], .bg-primary, .bg-rose-700, .dark\:bg-rose-800) {
+  --scope-text: var(--custom-surface-text);
+  --scope-secondary: var(--custom-surface-secondary-text);
+  --scope-heading: var(--custom-surface-heading);
+  --scope-link: var(--custom-surface-link);
+  --scope-icon: var(--custom-surface-icon);
+  --scope-accent: var(--custom-surface-accent);
+  --scope-border: var(--custom-surface-border);
+  --scope-focus: var(--custom-surface-focus);
+  background-color: var(--custom-surface) !important;
+  color: var(--scope-text);
+}
+
+.custom-theme:not(.high-contrast) .bottom-nav {
+  --scope-text: var(--custom-navigation-text);
+  --scope-secondary: var(--custom-navigation-secondary-text);
+  --scope-heading: var(--custom-navigation-heading);
+  --scope-link: var(--custom-navigation-link);
+  --scope-icon: var(--custom-navigation-icon);
+  --scope-accent: var(--custom-navigation-accent);
+  --scope-border: var(--custom-navigation-border);
+  --scope-focus: var(--custom-navigation-focus);
+  background-color: var(--custom-navigation) !important;
+  color: var(--scope-text);
+}
+
+.custom-theme:not(.high-contrast) :where(
+  [class*="text-gray-"], [class*="text-white"], [class*="text-black"],
+  [class*="text-red-"], [class*="text-rose-"], [class*="text-green-"],
+  [class*="text-blue-"], [class*="text-yellow-"], [class*="text-orange-"],
+  [class*="text-teal-"], [class*="text-purple-"], [class*="text-amber-"],
+  [class*="text-cyan-"], [class*="text-line-"]
+) { color: var(--scope-text) !important; }
+
+.custom-theme:not(.high-contrast) :where([class*="text-gray-400"], [class*="text-gray-500"], [class*="text-gray-600"], [class*="text-gray-300"]) {
+  color: var(--scope-secondary) !important;
+}
+.custom-theme:not(.high-contrast) :where(h1, h2, h3, h4, h5, h6) { color: var(--scope-heading) !important; }
+.custom-theme:not(.high-contrast) :where([class*="text-primary"]) { color: var(--scope-accent) !important; }
+.custom-theme:not(.high-contrast) :where(a.underline, a[class*="text-primary"]:not(.bottom-nav-item)) { color: var(--scope-link) !important; }
+.custom-theme:not(.high-contrast) :where(.material-icons-round) { color: var(--scope-icon) !important; }
+.custom-theme:not(.high-contrast) .bottom-nav-item { color: var(--custom-navigation-text) !important; }
+.custom-theme:not(.high-contrast) .bottom-nav-item[aria-current="page"] { color: var(--scope-accent) !important; }
+
+.custom-theme:not(.high-contrast) :where(
+  [class*="border-gray-"], [class*="border-primary"], [class*="border-amber-"],
+  [class*="border-red-"], [class*="border-green-"], [class*="border-yellow-"],
+  [class*="border-orange-"], [class*="border-blue-"], [class*="border-white"]
+):not([data-line-badge]) { border-color: var(--scope-border) !important; }
+
+/* Actions secondaires, puis actions pleines. Les icônes et les textes internes
+   héritent de la paire du bouton, indépendamment de la couleur globale. */
+.custom-theme:not(.high-contrast) :is(
+  button[class~="border"]:not([role="switch"], [class*="bg-surface-"], .bg-primary, .bg-rose-700, .dark\:bg-rose-800),
+  a[class~="border"][class*="rounded"]:not([class*="bg-surface-"], .bg-primary, .bg-rose-700, .dark\:bg-rose-800)
+) {
+  --scope-text: var(--custom-secondary-button-text);
+  --scope-secondary: var(--custom-secondary-button-text);
+  --scope-link: var(--custom-secondary-button-text);
+  --scope-icon: var(--custom-secondary-button-icon);
+  --scope-accent: var(--custom-secondary-button-text);
+  background-color: var(--custom-secondary-button) !important;
+  color: var(--custom-secondary-button-text) !important;
+}
+.custom-theme:not(.high-contrast) :is(.bg-primary, .bg-rose-700, .dark\:bg-rose-800) {
+  --scope-text: var(--custom-button-text);
+  --scope-secondary: var(--custom-button-text);
+  --scope-link: var(--custom-button-text);
+  --scope-icon: var(--custom-button-icon);
+  --scope-accent: var(--custom-button-text);
+  background-color: var(--custom-button) !important;
+  color: var(--custom-button-text) !important;
+}
+.custom-theme:not(.high-contrast) :where(button, a):is(.bg-primary, .bg-rose-700, .dark\:bg-rose-800) { outline: 1px solid var(--scope-border); }
+.custom-theme:not(.high-contrast) [class~="focus:bg-primary"]:focus {
+  background-color: var(--custom-button) !important;
+  color: var(--custom-button-text) !important;
+}
+.custom-theme:not(.high-contrast) .border-b-transparent { border-bottom-color: transparent !important; }
+.custom-theme:not(.high-contrast) :is(input:not([type="color"]), select, textarea) {
+  background-color: var(--custom-input) !important;
+  color: var(--custom-input-text) !important;
+  border-color: var(--custom-input-border) !important;
+}
+.custom-theme:not(.high-contrast) :where(input, textarea)::placeholder { color: var(--custom-placeholder); opacity: 1; }
+
+.custom-theme:not(.high-contrast) :where(a, button, input, select, textarea, summary):focus-visible {
+  outline: 3px solid var(--scope-focus) !important;
+  outline-offset: 3px !important;
+  box-shadow: none !important;
+}
+.custom-theme:not(.high-contrast) [aria-current="page"] { text-decoration: underline; text-underline-offset: 4px; font-weight: 700; }
+.custom-theme:not(.high-contrast) :disabled { opacity: 1; border-style: dashed; }
+.custom-theme:not(.high-contrast) button:disabled { outline: 1px dashed var(--scope-border); }
+.custom-theme:not(.high-contrast) .contrast-switch-track { background-color: var(--custom-surface) !important; border: 2px solid var(--custom-surface-border); }
+.custom-theme:not(.high-contrast) .contrast-switch-thumb { background-color: var(--custom-surface-text) !important; }
+.custom-theme:not(.high-contrast) [aria-checked="true"] .contrast-switch-track { background-color: var(--custom-button) !important; }
+.custom-theme:not(.high-contrast) [aria-checked="true"] .contrast-switch-thumb { background-color: var(--custom-button-text) !important; }
+.custom-theme:not(.high-contrast) .timeline-connector { background-color: var(--scope-border); }
+/* Évite une transition entre deux couleurs qui serait illisible à mi-parcours. */
+.custom-theme:not(.high-contrast) :where(*, *::before, *::after) { transition-property: transform, opacity !important; }

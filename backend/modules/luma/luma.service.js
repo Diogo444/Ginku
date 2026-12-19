@@ -1,4 +1,5 @@
 import { HttpError } from '../../core/http-error.js'
+import { getLocalActions, lumaTools } from './luma.tools.js'
 
 export function createLumaService(gemini) {
   // Budget global par processus, indépendant des en-têtes transmis par le proxy.
@@ -18,7 +19,15 @@ export function createLumaService(gemini) {
       requests = 0
     }
     if (++requests > 20) throw new HttpError(429, 'Trop de demandes. Réessayez dans une minute.')
-    return gemini.generateText(input)
+    const { reply, calls } = await gemini.generate(input, lumaTools)
+    if (!calls) return { reply }
+
+    // Ces outils terminent l'interaction : seul l'appareil connaît le résultat
+    // de l'écriture. Le frontend fournit la confirmation sans second appel Gemini.
+    return {
+      reply: 'Vous pouvez modifier ces réglages dans Ginku.',
+      actions: getLocalActions(calls),
+    }
   }
 
   return { ask }

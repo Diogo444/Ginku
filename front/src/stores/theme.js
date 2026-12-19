@@ -33,9 +33,12 @@ const persistTheme = (theme) => {
   persistenceQueue = persistenceQueue
     .catch(() => undefined)
     .then(() => Preferences.set({ key: STORAGE_KEY, value: theme }))
+    .then(() => true)
     .catch((error) => {
       console.warn('Erreur lors de la sauvegarde du thème:', error)
+      return false
     })
+  return persistenceQueue
 }
 
 const loadLegacyTheme = () => {
@@ -101,7 +104,7 @@ export const setTheme = (theme) => {
   hasSavedTheme = true
   isDark.value = selectedTheme === 'dark'
   applyTheme(isDark.value)
-  persistTheme(selectedTheme)
+  return persistTheme(selectedTheme)
 }
 
 // Applique immédiatement la préférence système pendant le chargement natif.

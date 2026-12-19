@@ -720,3 +720,91 @@ test('Accessibilité IA : attente, erreur et nouvel essai sans perdre le brouill
   await expect(log.getByText('Comment naviguer ?', { exact: false })).toHaveCount(1)
   expect(calls).toEqual([{ message: 'Comment naviguer ?' }, { message: 'Comment naviguer ?' }])
 })
+
+test('Accessibilité IA : actions combinées, confirmation et persistance dans le profil', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  const calls = []
+  await page.route('**/api/luma', (route) => {
+    calls.push(route.request().postDataJSON())
+    const enabled = calls.length === 1
+    return route.fulfill({ json: {
+      reply: 'Vous pouvez modifier ces réglages dans Ginku.',
+      actions: [
+        { name: 'set_theme', theme: enabled ? 'dark' : 'light' },
+        { name: 'set_high_contrast', enabled },
+      ],
+    } })
+  })
+  await page.goto('/profil/accessibilite-ia')
+  const input = page.getByLabel('Votre message')
+  const log = page.getByRole('log')
+  // Les actions sont reconnues grâce à leur nom, même sans les mots des raccourcis.
+  await input.fill('Adapte mon affichage pour la soirée.')
+  await input.press('Enter')
+  await expect(log).toContainText('Le thème sombre est activé.')
+  await expect(log).toContainText('Le contraste élevé est activé.')
+  await expect(log.getByRole('combobox', { name: 'Thème' })).toHaveValue('dark')
+  await expect(log.getByRole('switch', { name: 'Contraste élevé' })).toBeChecked()
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/)
+  await expect(page.locator('html')).toHaveClass(/high-contrast/)
+  await expect(input).toBeFocused()
+  await page.reload()
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/)
+  await expect(page.locator('html')).toHaveClass(/high-contrast/)
+
+  await input.fill('Remets le thème clair et désactive le contraste élevé.')
+  await input.press('Enter')
+  await expect(log).toContainText('Le thème clair est activé.')
+  await expect(log).toContainText('Le contraste élevé est désactivé.')
+  await page.getByRole('link', { name: 'Retour à mon profil' }).click()
+  await expect(page.getByRole('combobox', { name: 'Thème' })).toHaveValue('light')
+  await expect(page.getByRole('switch', { name: 'Contraste élevé' })).not.toBeChecked()
+  await page.reload()
+  await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
+  await expect(page.locator('html')).not.toHaveClass(/high-contrast/)
+  expect(calls).toHaveLength(2)
+})
+
+test('Accessibilité IA : un lot invalide ne modifie aucun réglage local', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.route('**/api/luma', (route) => route.fulfill({ json: {
+    reply: 'Réglages.',
+    actions: [
+      { name: 'set_theme', theme: 'dark' },
+      { name: 'set_high_contrast', enabled: 'false' },
+    ],
+  } }))
+  await page.goto('/profil/accessibilite-ia')
+  await page.getByLabel('Votre message').fill('Adapte mon affichage.')
+  await page.getByLabel('Votre message').press('Enter')
+  await expect(page.getByRole('log')).toContainText('Luma a proposé un réglage non valide.')
+  await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
+  await expect(page.locator('html')).not.toHaveClass(/high-contrast/)
+})
+
+test('Accessibilité IA : confirme chaque résultat réel en cas d’échec de sauvegarde', async ({ page, context }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await context.addInitScript(() => {
+    const setItem = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'CapacitorStorage.ginku-high-contrast') throw new DOMException('Stockage bloqué', 'QuotaExceededError')
+      return setItem.call(this, key, value)
+    }
+  })
+  await page.route('**/api/luma', (route) => route.fulfill({ json: {
+    reply: 'Réglages.',
+    actions: [
+      { name: 'set_theme', theme: 'dark' },
+      { name: 'set_high_contrast', enabled: true },
+    ],
+  } }))
+  await page.goto('/profil/accessibilite-ia')
+  await page.getByLabel('Votre message').fill('Adapte mon affichage.')
+  await page.getByLabel('Votre message').press('Enter')
+  const log = page.getByRole('log')
+  await expect(log).toContainText('Le thème sombre est activé.')
+  await expect(log).toContainText('Impossible de modifier le contraste élevé.')
+  await expect(log.getByRole('switch', { name: 'Contraste élevé' })).not.toBeChecked()
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/)
+  await expect(page.locator('html')).not.toHaveClass(/high-contrast/)
+})

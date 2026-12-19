@@ -1,14 +1,14 @@
 import express from 'express'
 import { HttpError } from '../../core/http-error.js'
 
-/** POST /api/luma reçoit { message } et renvoie { reply } en JSON. */
+/** POST /api/luma reçoit { message } et renvoie { reply, actions? } en JSON. */
 export function createLumaRouter(luma) {
   const router = express.Router()
 
   router.post('/', express.json({ limit: '8kb' }), async (req, res) => {
     res.set('Cache-Control', 'no-store')
     if (!req.is('application/json')) throw new HttpError(415, 'Contenu JSON requis.')
-    res.json({ reply: await luma.ask(req.body?.message) })
+    res.json(await luma.ask(req.body?.message))
   })
 
   router.use((error, _req, res, next) => {

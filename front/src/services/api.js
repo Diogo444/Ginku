@@ -192,7 +192,10 @@ export async function askLuma(message, signal) {
   try {
     // Laisser au backend le temps de signaler son propre délai de 15 secondes.
     const { data } = await instance.post('/luma', { message }, { signal, timeout: 20_000 })
-    if (typeof data?.reply === 'string' && data.reply.trim()) return data.reply.trim()
+    const actions = data?.actions === undefined ? [] : data.actions
+    if (typeof data?.reply === 'string' && data.reply.trim() && Array.isArray(actions)) {
+      return { reply: data.reply.trim(), actions }
+    }
   } catch (error) {
     if (axios.isCancel(error)) throw error
     if (error.response?.status === 429) throw new Error('Trop de demandes. Réessayez dans une minute.')

@@ -1,6 +1,7 @@
 <script setup>
 import { nextTick, onMounted, onUnmounted, reactive, ref, useTemplateRef } from 'vue'
 import { askLuma } from '@/services/api'
+import { executeLumaActions } from '@/services/lumaActions'
 import ContrastSetting from '@/components/ContrastSetting.vue'
 import ThemeSetting from '@/components/ThemeSetting.vue'
 
@@ -56,8 +57,8 @@ function send(message) {
   if (!question || pending.value) return
   const normalized = question.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
   // Les réglages restent utilisables même si la génération échoue.
-  const setting = topics.find(({ pattern }) => pattern.test(normalized))?.setting
-  const exchange = reactive({ question, setting, answer: '', error: '' })
+  const settings = topics.filter(({ pattern }) => pattern.test(normalized)).map(({ setting }) => setting)
+  const exchange = reactive({ question, settings, answer: '', error: '' })
   exchanges.value.push(exchange)
   requestAnswer(exchange)
 }
@@ -71,7 +72,14 @@ async function requestAnswer(exchange) {
   keepComposerVisible()
 
   try {
-    exchange.answer = await askLuma(exchange.question, controller.signal)
+    const { reply, actions } = await askLuma(exchange.question, controller.signal)
+    if (controller.signal.aborted) return
+    const results = await executeLumaActions(actions)
+    for (const action of actions) {
+      const setting = action.name === 'set_theme' ? 'theme' : 'contrast'
+      if (!exchange.settings.includes(setting)) exchange.settings.push(setting)
+    }
+    exchange.answer = results.length ? results.join('\n') : reply
   } catch (error) {
     if (!controller.signal.aborted) exchange.error = error.message
   } finally {
@@ -125,8 +133,8 @@ function submit() {
             <p v-else>Luma prépare sa réponse…</p>
           </div>
           <template v-if="index === exchanges.length - 1">
-            <ContrastSetting v-if="exchange.setting === 'contrast'" />
-            <ThemeSetting v-else-if="exchange.setting === 'theme'" />
+            <ContrastSetting v-if="exchange.settings.includes('contrast')" />
+            <ThemeSetting v-if="exchange.settings.includes('theme')" />
           </template>
         </div>
       </div>

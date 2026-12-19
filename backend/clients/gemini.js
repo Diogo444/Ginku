@@ -7,15 +7,16 @@ export function createGeminiClient({ apiKey, logger = console, client }) {
   if (!apiKey) return null
   const sdk = client ?? new GoogleGenAI({ apiKey })
 
-  async function generateText(input) {
+  async function generate(input, tools) {
     let interaction
     try {
       interaction = await sdk.interactions.create({
         model: 'gemini-3.5-flash-lite',
         input,
         system_instruction: lumaInstruction,
+        tools,
         store: false,
-        generation_config: { thinking_level: 'minimal', max_output_tokens: 256 },
+        generation_config: { thinking_level: 'minimal', max_output_tokens: 256, tool_choice: 'auto' },
       }, { timeout_ms: 15_000, retries: { strategy: 'none' } })
     } catch (error) {
       // Les erreurs brutes du SDK peuvent contenir des données de la requête.
@@ -25,13 +26,17 @@ export function createGeminiClient({ apiKey, logger = console, client }) {
       throw new HttpError(status, 'Luma est temporairement indisponible.')
     }
 
+    const calls = interaction.steps?.filter((step) => step.type === 'function_call') ?? []
+    if (interaction.status === 'requires_action' && calls.length) {
+      return { calls }
+    }
     const reply = interaction.output_text?.trim()
-    if (interaction.status !== 'completed' || !reply) {
+    if (interaction.status !== 'completed' || calls.length || !reply) {
       logger.error('[gemini] Réponse incomplète ou vide')
       throw new HttpError(502, 'Luma n’a pas pu fournir une réponse complète.')
     }
-    return reply
+    return { reply }
   }
 
-  return { generateText }
+  return { generate }
 }

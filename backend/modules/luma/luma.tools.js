@@ -31,9 +31,11 @@ export const lumaTools = [
 export function getLocalActions(calls) {
   const actions = []
   const seen = new Set()
+  const ids = new Set()
   const invalid = () => new HttpError(502, 'Luma n’a pas pu identifier les réglages à appliquer.')
-  for (const { name, arguments: args } of calls) {
-    if (seen.has(name) || !args || typeof args !== 'object' || Array.isArray(args) ||
+  for (const { id, name, arguments: args } of calls) {
+    if (typeof id !== 'string' || !id || ids.has(id) || seen.has(name) ||
+      !args || typeof args !== 'object' || Array.isArray(args) ||
       Object.keys(args).length !== 1) throw invalid()
 
     if (name === 'set_theme' && ['light', 'dark'].includes(args.theme)) {
@@ -44,6 +46,7 @@ export function getLocalActions(calls) {
       throw invalid()
     }
     seen.add(name)
+    ids.add(id)
   }
   return actions
 }

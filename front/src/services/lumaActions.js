@@ -20,13 +20,21 @@ export async function executeLumaActions(actions) {
     if (action.name === 'set_theme') {
       const saved = await setTheme(action.theme)
       const theme = action.theme === 'dark' ? 'sombre' : 'clair'
-      return saved
-        ? `Le thème ${theme} est activé.`
-        : `Le thème ${theme} est appliqué, mais sa sauvegarde a échoué.`
+      return {
+        name: action.name,
+        status: saved ? 'saved' : 'unsaved',
+        message: saved
+          ? `Le thème ${theme} est activé.`
+          : `Le thème ${theme} est appliqué, mais sa sauvegarde a échoué.`,
+      }
     }
     const saved = await setHighContrast(action.enabled)
-    return saved
-      ? `Le contraste élevé est ${action.enabled ? 'activé' : 'désactivé'}.`
-      : 'Impossible de modifier le contraste élevé. Réessayez depuis les réglages.'
+    return {
+      name: action.name,
+      status: saved ? 'saved' : 'failed',
+      message: saved
+        ? `Le contraste élevé est ${action.enabled ? 'activé' : 'désactivé'}.`
+        : 'Impossible de modifier le contraste élevé. Réessayez depuis les réglages.',
+    }
   }))
 }

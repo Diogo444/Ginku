@@ -2,7 +2,7 @@ import { GoogleGenAI } from '@google/genai'
 import { lumaInstruction } from '../config/luma.config.js'
 import { HttpError } from '../core/http-error.js'
 
-/** Chaque appel est indépendant. Aucun historique ni nouvelle tentative facturable. */
+/** Interactions sans stockage chez Gemini. L’historique fourni reste sous le contrôle de Ginku. */
 export function createGeminiClient({ apiKey, logger = console, client }) {
   if (!apiKey) return null
   const sdk = client ?? new GoogleGenAI({ apiKey })
@@ -26,16 +26,17 @@ export function createGeminiClient({ apiKey, logger = console, client }) {
       throw new HttpError(status, 'Luma est temporairement indisponible.')
     }
 
-    const calls = interaction.steps?.filter((step) => step.type === 'function_call') ?? []
+    const steps = interaction.steps ?? []
+    const calls = steps.filter((step) => step.type === 'function_call')
     if (interaction.status === 'requires_action' && calls.length) {
-      return { calls }
+      return { calls, steps }
     }
     const reply = interaction.output_text?.trim()
     if (interaction.status !== 'completed' || calls.length || !reply) {
       logger.error('[gemini] Réponse incomplète ou vide')
       throw new HttpError(502, 'Luma n’a pas pu fournir une réponse complète.')
     }
-    return { reply }
+    return { reply, steps }
   }
 
   return { generate }

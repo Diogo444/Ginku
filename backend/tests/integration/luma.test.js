@@ -11,6 +11,14 @@ function post(request, body) {
   })
 }
 
+function user(text) {
+  return { type: 'user_input', content: [{ type: 'text', text }] }
+}
+
+function answer(text) {
+  return { type: 'model_output', content: [{ type: 'text', text }] }
+}
+
 test('Luma isole son contexte et limite les appels valides par minute', async (t) => {
   const create = t.mock.fn(async () => ({ status: 'completed', output_text: ' Bonjour ! ' }))
   const gemini = createGeminiClient({ apiKey: 'fictive', client: { interactions: { create } } })
@@ -71,6 +79,101 @@ test('Luma transmet les deux actions locales validées en un seul appel Gemini',
   }))
   const disabled = await post(request, { message: 'Désactive le contraste élevé.' })
   assert.deepEqual((await disabled.json()).actions, [{ name: 'set_high_contrast', enabled: false }])
+})
+
+test('Luma conserve les étapes Gemini, isole les conversations et peut rejouer un contexte', async (t) => {
+  const steps = [{ type: 'thought', signature: 'interne' }, answer('Clair ou sombre ?')]
+  const create = t.mock.fn(async () => ({
+    status: 'completed', output_text: 'Clair ou sombre ?', steps,
+  }))
+  const gemini = createGeminiClient({ apiKey: 'fictive', client: { interactions: { create } } })
+  const { request } = await startBackend(t, {}, gemini)
+  const first = await post(request, { message: 'Change mon thème.', contextId: null })
+  const firstData = await first.json()
+  assert.equal(first.status, 200)
+  assert.equal(typeof firstData.contextId, 'string')
+  assert.doesNotMatch(JSON.stringify(firstData), /signature|interne/)
+  assert.deepEqual(create.mock.calls[0].arguments[0].input, [user('Change mon thème.')])
+
+  const body = { message: 'Sombre.', contextId: firstData.contextId }
+  const second = await post(request, body)
+  assert.equal(second.status, 200)
+  const secondData = await second.json()
+  assert.notEqual(secondData.contextId, firstData.contextId)
+  const expected = [user('Change mon thème.'), ...steps, user('Sombre.')]
+  assert.deepEqual(create.mock.calls[1].arguments[0].input, expected)
+  assert.equal(create.mock.calls[1].arguments[0].store, false)
+
+  // Réessayer la même demande n'insère aucun échange en double.
+  await post(request, body)
+  assert.deepEqual(create.mock.calls[2].arguments[0].input, expected)
+  await post(request, { message: 'Une autre conversation.', contextId: null })
+  assert.deepEqual(create.mock.calls[3].arguments[0].input, [user('Une autre conversation.')])
+})
+
+test('Luma réinjecte les résultats réels des fonctions avant le message suivant', async (t) => {
+  const calls = [
+    { type: 'function_call', id: '1', name: 'set_theme', arguments: { theme: 'dark' } },
+    { type: 'function_call', id: '2', name: 'set_high_contrast', arguments: { enabled: true } },
+  ]
+  const steps = [{ type: 'thought', signature: 'opaque' }, ...calls]
+  const create = t.mock.fn(async () => ({ status: 'requires_action', steps }))
+  const gemini = createGeminiClient({ apiKey: 'fictive', client: { interactions: { create } } })
+  const { request } = await startBackend(t, {}, gemini)
+  const first = await post(request, { message: 'Adapte mon affichage.', contextId: null })
+  const { contextId } = await first.json()
+  assert.equal(first.status, 200)
+  const followup = { contextId, message: 'Est-ce que cela a fonctionné ?' }
+  for (const actionResults of [[], [{ name: 'set_theme', status: 'saved' }], [
+    { name: 'set_theme', status: 'failed' }, { name: 'set_high_contrast', status: 'saved' },
+  ]]) {
+    assert.equal((await post(request, { ...followup, actionResults })).status, 400)
+  }
+  assert.equal(create.mock.callCount(), 1)
+
+  create.mock.mockImplementationOnce(async () => ({
+    status: 'completed', output_text: 'Le contraste a échoué.', steps: [answer('Le contraste a échoué.')],
+  }))
+  const response = await post(request, {
+    ...followup,
+    actionResults: [{ name: 'set_theme', status: 'unsaved' }, { name: 'set_high_contrast', status: 'failed' }],
+  })
+  assert.equal(response.status, 200)
+  const input = create.mock.calls[1].arguments[0].input
+  assert.deepEqual(input.slice(0, 4), [user('Adapte mon affichage.'), ...steps])
+  assert.deepEqual(input.slice(4, 6), [
+    { type: 'function_result', name: 'set_theme', call_id: '1', result: [
+      { type: 'text', text: JSON.stringify({ theme: 'dark', applied: true, saved: false }) },
+    ] },
+    { type: 'function_result', name: 'set_high_contrast', call_id: '2', result: [
+      { type: 'text', text: JSON.stringify({ enabled: true, applied: false, saved: false }) },
+    ] },
+  ])
+  assert.deepEqual(input.at(-1), user('Est-ce que cela a fonctionné ?'))
+  assert.equal(create.mock.callCount(), 2)
+})
+
+test('Luma borne la mémoire à vingt échanges et rejette les contextes expirés', async (t) => {
+  const create = t.mock.fn(async () => ({
+    status: 'completed', output_text: 'Bonjour.', steps: [answer('Bonjour.')],
+  }))
+  const gemini = createGeminiClient({ apiKey: 'fictive', client: { interactions: { create } } })
+  const { request, advance } = await startBackend(t, {}, gemini)
+  let contextId = null
+  for (let i = 0; i < 22; i++) {
+    if (i === 20) advance(60_000)
+    const response = await post(request, { message: `Échange ${i}`, contextId })
+    assert.equal(response.status, 200)
+    contextId = (await response.json()).contextId
+  }
+  const recent = create.mock.calls[21].arguments[0].input
+  assert.equal(recent.length, 39)
+  assert.deepEqual(recent[0], user('Échange 2'))
+  assert.deepEqual(recent.at(-1), user('Échange 21'))
+  advance(30 * 60_000)
+  assert.equal((await post(request, { message: 'Suite', contextId })).status, 409)
+  assert.equal((await post(request, { message: 'Suite', contextId: 'incorrect' })).status, 400)
+  assert.equal(create.mock.callCount(), 22)
 })
 
 test('Luma écarte entièrement les lots invalides, inconnus, incomplets ou contradictoires', async (t) => {

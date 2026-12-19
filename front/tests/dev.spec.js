@@ -627,12 +627,14 @@ test('recherche : suggestions accessibles par Tabulation et fermeture avec Écha
   await expect(page.getByRole('link', { name: 'Contacter le support' })).toHaveAttribute('href', 'mailto:ginku@diogo-andrade.org')
 })
 
+const lumaContext = (turn) => `00000000-0000-4000-8000-${String(turn).padStart(12, '0')}`
+
 test('Accessibilité IA : conversation au clavier depuis le profil', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 })
   const questions = []
   await page.route('**/api/luma', (route) => {
     questions.push(route.request().postDataJSON())
-    return route.fulfill({ json: { reply: 'Réponse de Luma ' + questions.length } })
+    return route.fulfill({ json: { reply: 'Réponse de Luma ' + questions.length, contextId: lumaContext(questions.length) } })
   })
   await page.goto('/profil')
   await page.getByRole('link', { name: /Accessibilité IA avec Luma/ }).press('Enter')
@@ -654,9 +656,9 @@ test('Accessibilité IA : conversation au clavier depuis le profil', async ({ pa
   await input.press('Enter')
   await expect(log).toContainText('Réponse de Luma 3')
   expect(questions).toEqual([
-    { message: 'Renforcer le contraste' },
-    { message: 'Comment passer en mode sombre ?' },
-    { message: 'Où est l’arrêt le plus proche ?' },
+    { message: 'Renforcer le contraste', contextId: null, actionResults: [] },
+    { message: 'Comment passer en mode sombre ?', contextId: lumaContext(1), actionResults: [] },
+    { message: 'Où est l’arrêt le plus proche ?', contextId: lumaContext(2), actionResults: [] },
   ])
   await expect(log.getByRole('link')).toHaveCount(0)
   await input.fill('x'.repeat(500))
@@ -718,7 +720,10 @@ test('Accessibilité IA : attente, erreur et nouvel essai sans perdre le brouill
   await expect(input).toBeFocused()
   await expect(input).toHaveValue('Brouillon')
   await expect(log.getByText('Comment naviguer ?', { exact: false })).toHaveCount(1)
-  expect(calls).toEqual([{ message: 'Comment naviguer ?' }, { message: 'Comment naviguer ?' }])
+  expect(calls).toEqual([
+    { message: 'Comment naviguer ?', contextId: null, actionResults: [] },
+    { message: 'Comment naviguer ?', contextId: null, actionResults: [] },
+  ])
 })
 
 test('Accessibilité IA : actions combinées, confirmation et persistance dans le profil', async ({ page }) => {
@@ -729,6 +734,7 @@ test('Accessibilité IA : actions combinées, confirmation et persistance dans l
     const enabled = calls.length === 1
     return route.fulfill({ json: {
       reply: 'Vous pouvez modifier ces réglages dans Ginku.',
+      contextId: lumaContext(calls.length),
       actions: [
         { name: 'set_theme', theme: enabled ? 'dark' : 'light' },
         { name: 'set_high_contrast', enabled },
@@ -748,11 +754,7 @@ test('Accessibilité IA : actions combinées, confirmation et persistance dans l
   await expect(page.locator('html')).toHaveClass(/\bdark\b/)
   await expect(page.locator('html')).toHaveClass(/high-contrast/)
   await expect(input).toBeFocused()
-  await page.reload()
-  await expect(page.locator('html')).toHaveClass(/\bdark\b/)
-  await expect(page.locator('html')).toHaveClass(/high-contrast/)
-
-  await input.fill('Remets le thème clair et désactive le contraste élevé.')
+  await input.fill('Annule ces deux changements.')
   await input.press('Enter')
   await expect(log).toContainText('Le thème clair est activé.')
   await expect(log).toContainText('Le contraste élevé est désactivé.')
@@ -763,6 +765,14 @@ test('Accessibilité IA : actions combinées, confirmation et persistance dans l
   await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
   await expect(page.locator('html')).not.toHaveClass(/high-contrast/)
   expect(calls).toHaveLength(2)
+  expect(calls[1]).toEqual({
+    message: 'Annule ces deux changements.',
+    contextId: lumaContext(1),
+    actionResults: [
+      { name: 'set_theme', status: 'saved' },
+      { name: 'set_high_contrast', status: 'saved' },
+    ],
+  })
 })
 
 test('Accessibilité IA : un lot invalide ne modifie aucun réglage local', async ({ page }) => {
@@ -791,13 +801,21 @@ test('Accessibilité IA : confirme chaque résultat réel en cas d’échec de s
       return setItem.call(this, key, value)
     }
   })
-  await page.route('**/api/luma', (route) => route.fulfill({ json: {
-    reply: 'Réglages.',
-    actions: [
-      { name: 'set_theme', theme: 'dark' },
-      { name: 'set_high_contrast', enabled: true },
-    ],
-  } }))
+  const calls = []
+  await page.route('**/api/luma', (route) => {
+    calls.push(route.request().postDataJSON())
+    return route.fulfill({ json: calls.length > 1
+      ? { reply: 'Le contraste a échoué.', contextId: lumaContext(2) }
+      : {
+        reply: 'Réglages.',
+        contextId: lumaContext(1),
+        actions: [
+          { name: 'set_theme', theme: 'dark' },
+          { name: 'set_high_contrast', enabled: true },
+        ],
+      },
+    })
+  })
   await page.goto('/profil/accessibilite-ia')
   await page.getByLabel('Votre message').fill('Adapte mon affichage.')
   await page.getByLabel('Votre message').press('Enter')
@@ -807,4 +825,47 @@ test('Accessibilité IA : confirme chaque résultat réel en cas d’échec de s
   await expect(log.getByRole('switch', { name: 'Contraste élevé' })).not.toBeChecked()
   await expect(page.locator('html')).toHaveClass(/\bdark\b/)
   await expect(page.locator('html')).not.toHaveClass(/high-contrast/)
+  await page.getByLabel('Votre message').fill('Est-ce que cela a fonctionné ?')
+  await page.getByLabel('Votre message').press('Enter')
+  await expect(log).toContainText('Le contraste a échoué.')
+  expect(calls[1]).toEqual({
+    message: 'Est-ce que cela a fonctionné ?',
+    contextId: lumaContext(1),
+    actionResults: [
+      { name: 'set_theme', status: 'saved' },
+      { name: 'set_high_contrast', status: 'failed' },
+    ],
+  })
+})
+
+test('Accessibilité IA : nouvelle conversation, départ de la page et reprise après expiration', async ({ page }) => {
+  const calls = []
+  await page.route('**/api/luma', (route) => {
+    calls.push(route.request().postDataJSON())
+    if (calls.length === 2) return route.fulfill({ status: 409, json: { error: 'Expiré' } })
+    return route.fulfill({ json: { reply: 'Réponse ' + calls.length, contextId: lumaContext(calls.length) } })
+  })
+  await page.goto('/profil/accessibilite-ia')
+  const input = page.getByLabel('Votre message')
+  const log = page.getByRole('log')
+  await input.fill('Première conversation')
+  await input.press('Enter')
+  await expect(log).toContainText('Réponse 1')
+  await input.fill('Suite')
+  await input.press('Enter')
+  await expect(log).toContainText('La mémoire de Luma a expiré')
+  await expect(page.getByRole('button', { name: 'Envoyer' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Nouvelle conversation' }).press('Enter')
+  await expect(log).not.toContainText('Première conversation')
+  await expect(input).toBeFocused()
+  await input.fill('Nouveau contexte')
+  await input.press('Enter')
+  await expect(log).toContainText('Réponse 3')
+  await page.getByRole('link', { name: 'Retour à mon profil' }).click()
+  await page.getByRole('link', { name: /Accessibilité IA avec Luma/ }).click()
+  await expect(log).not.toContainText('Nouveau contexte')
+  await input.fill('Après navigation')
+  await input.press('Enter')
+  await expect(log).toContainText('Réponse 4')
+  expect(calls.map(({ contextId }) => contextId)).toEqual([null, lumaContext(1), null, null])
 })

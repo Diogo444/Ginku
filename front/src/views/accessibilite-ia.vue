@@ -24,6 +24,11 @@ const controller = new AbortController()
 const pending = ref(false)
 const draft = ref('')
 const exchanges = ref([])
+const contextExpired = ref(false)
+const conversationStatus = ref('')
+// Le contexte appartient à cette instance de la page, comme les messages affichés.
+let contextId = null
+let actionResults = []
 const input = useTemplateRef('question')
 
 const form = useTemplateRef('composer')
@@ -54,7 +59,8 @@ onUnmounted(() => {
 
 function send(message) {
   const question = message.trim()
-  if (!question || pending.value) return
+  if (!question || pending.value || contextExpired.value) return
+  conversationStatus.value = ''
   const normalized = question.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
   // Les réglages restent utilisables même si la génération échoue.
   const settings = topics.filter(({ pattern }) => pattern.test(normalized)).map(({ setting }) => setting)
@@ -64,7 +70,7 @@ function send(message) {
 }
 
 async function requestAnswer(exchange) {
-  if (pending.value) return
+  if (pending.value || contextExpired.value) return
   pending.value = true
   exchange.error = ''
   input.value?.focus({ preventScroll: true })
@@ -72,16 +78,25 @@ async function requestAnswer(exchange) {
   keepComposerVisible()
 
   try {
-    const { reply, actions } = await askLuma(exchange.question, controller.signal)
+    const { reply, actions, contextId: nextContext } = await askLuma(
+      exchange.question, controller.signal, contextId, actionResults,
+    )
     if (controller.signal.aborted) return
     const results = await executeLumaActions(actions)
     for (const action of actions) {
       const setting = action.name === 'set_theme' ? 'theme' : 'contrast'
       if (!exchange.settings.includes(setting)) exchange.settings.push(setting)
     }
-    exchange.answer = results.length ? results.join('\n') : reply
+    // On avance le contexte seulement après avoir obtenu le résultat des actions.
+    // En cas d'erreur, un nouvel essai réutilise le même historique.
+    contextId = nextContext
+    actionResults = nextContext ? results.map(({ name, status }) => ({ name, status })) : []
+    exchange.answer = results.length ? results.map(({ message }) => message).join('\n') : reply
   } catch (error) {
-    if (!controller.signal.aborted) exchange.error = error.message
+    if (!controller.signal.aborted) {
+      contextExpired.value = error.status === 409
+      exchange.error = error.message
+    }
   } finally {
     pending.value = false
   }
@@ -90,9 +105,21 @@ async function requestAnswer(exchange) {
 }
 
 function submit() {
-  if (pending.value || !draft.value.trim()) return
+  if (pending.value || contextExpired.value || !draft.value.trim()) return
   send(draft.value)
   draft.value = ''
+}
+
+async function resetConversation() {
+  if (pending.value) return
+  contextId = null
+  actionResults = []
+  contextExpired.value = false
+  exchanges.value = []
+  conversationStatus.value = 'Nouvelle conversation commencée.'
+  await nextTick()
+  input.value?.focus({ preventScroll: true })
+  keepComposerVisible()
 }
 </script>
 
@@ -112,8 +139,14 @@ function submit() {
           Bonjour, je suis Luma !
         </h2>
         <p class="mt-2">Je vous aide à utiliser Ginku au clavier, avec un lecteur d’écran ou en adaptant le thème et le contraste.</p>
-        <p class="mt-2 text-sm text-gray-600 dark:text-gray-300">Chaque question est envoyée séparément à Google Gemini. Évitez les informations personnelles. L’historique affiché disparaît quand vous quittez cette page.</p>
+        <p class="mt-2 text-sm text-gray-600 dark:text-gray-300">Luma se souvient de vos échanges récents. Vos messages et les résultats des réglages sont envoyés à Google Gemini. La mémoire est temporaire (jusqu’à 30 minutes depuis la dernière réponse) et l’historique affiché disparaît quand vous quittez cette page. Évitez les informations personnelles.</p>
+        <button v-if="exchanges.length" type="button" :disabled="pending"
+          class="mt-3 min-h-11 rounded-xl border border-gray-500 px-4 font-semibold disabled:cursor-wait disabled:opacity-50"
+          @click="resetConversation">
+          Nouvelle conversation
+        </button>
       </div>
+      <p role="status" class="sr-only">{{ conversationStatus }}</p>
 
       <div role="log" aria-label="Conversation" class="space-y-5">
         <div v-for="(exchange, index) in exchanges" :key="index" class="space-y-3">
@@ -124,7 +157,7 @@ function submit() {
             <p v-if="exchange.answer" class="whitespace-pre-wrap wrap-anywhere"><span class="sr-only">Luma : </span>{{ exchange.answer }}</p>
             <template v-else-if="exchange.error">
               <p>{{ exchange.error }}</p>
-              <button v-if="index === exchanges.length - 1" type="button"
+              <button v-if="index === exchanges.length - 1 && !contextExpired" type="button"
                 class="mt-2 min-h-11 rounded-xl border border-gray-500 px-4 font-semibold"
                 @click="requestAnswer(exchange)">
                 Réessayer
@@ -141,7 +174,7 @@ function submit() {
 
       <div class="mt-auto flex flex-wrap gap-2">
         <button v-for="topic in topics" :key="topic.question" type="button"
-          :disabled="pending" class="min-h-11 rounded-full border border-gray-500 disabled:cursor-wait px-4 py-2 text-sm font-medium hover:bg-primary/10"
+          :disabled="pending || contextExpired" class="min-h-11 rounded-full border border-gray-500 disabled:cursor-not-allowed px-4 py-2 text-sm font-medium hover:bg-primary/10"
           @click="send(topic.question)">
           {{ topic.question }}
         </button>
@@ -152,7 +185,7 @@ function submit() {
           <input id="question" ref="question" v-model="draft" maxlength="1000" autocomplete="off" enterkeyhint="send"
             placeholder="Posez une question…"
             class="flex-1 min-w-0 rounded-xl bg-surface-light dark:bg-surface-dark border border-gray-500 px-3 py-3" />
-          <button type="submit" :disabled="pending || !draft.trim()"
+          <button type="submit" :disabled="pending || contextExpired || !draft.trim()"
             class="shrink-0 min-h-12 rounded-xl bg-primary px-4 font-semibold text-white cursor-pointer disabled:bg-gray-600 disabled:cursor-not-allowed">
             Envoyer
           </button>

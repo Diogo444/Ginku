@@ -187,18 +187,23 @@ export async function getMessages(idLigne, signal) {
   return getList(`/messages/${idLigne}`, { signal })
 }
 
-/** Envoie uniquement la question en cours, sans cache ni historique. */
-export async function askLuma(message, signal) {
+/** Reprend le contexte temporaire avec les résultats des dernières actions locales. */
+export async function askLuma(message, signal, contextId, actionResults) {
   try {
     // Laisser au backend le temps de signaler son propre délai de 15 secondes.
-    const { data } = await instance.post('/luma', { message }, { signal, timeout: 20_000 })
+    const { data } = await instance.post('/luma', { message, contextId, actionResults }, { signal, timeout: 20_000 })
     const actions = data?.actions === undefined ? [] : data.actions
-    if (typeof data?.reply === 'string' && data.reply.trim() && Array.isArray(actions)) {
-      return { reply: data.reply.trim(), actions }
+    const nextContext = data?.contextId ?? null
+    if (typeof data?.reply === 'string' && data.reply.trim() && Array.isArray(actions) &&
+      (nextContext === null || typeof nextContext === 'string' && nextContext.length === 36)) {
+      return { reply: data.reply.trim(), actions, contextId: nextContext }
     }
   } catch (error) {
     if (axios.isCancel(error)) throw error
     if (error.response?.status === 429) throw new Error('Trop de demandes. Réessayez dans une minute.')
+    if (error.response?.status === 409) {
+      throw Object.assign(new Error('La mémoire de Luma a expiré. Commencez une nouvelle conversation.'), { status: 409 })
+    }
     if (error.response?.status === 504 || error.code === 'ECONNABORTED') {
       throw new Error('Luma a mis trop de temps à répondre.')
     }

@@ -4,6 +4,10 @@ import { askLuma } from '@/services/api'
 import { executeLumaActions } from '@/services/lumaActions'
 import ContrastSetting from '@/components/ContrastSetting.vue'
 import ThemeSetting from '@/components/ThemeSetting.vue'
+import ColorSetting from '@/components/ColorSetting.vue'
+import InterfaceSetting from '@/components/InterfaceSetting.vue'
+import { currentColors, customColors, customStyle, isDark } from '@/stores/theme'
+import { isHighContrast } from '@/stores/accessibility'
 
 defineOptions({ name: 'AccessibiliteIAPage' })
 
@@ -17,6 +21,16 @@ const topics = [
     question: 'Changer de thème',
     pattern: /theme|sombre|clair|nuit|luminosite/,
     setting: 'theme',
+  },
+  {
+    question: 'Personnaliser les couleurs',
+    pattern: /couleur|palette|fond|bouton|teinte/,
+    setting: 'colors',
+  },
+  {
+    question: 'Personnaliser la présentation',
+    pattern: /taille|grand|petit|police|gras|soulign|arrondi|espac|interligne|presentation/,
+    setting: 'style',
   },
 ]
 
@@ -79,18 +93,26 @@ async function requestAnswer(exchange) {
 
   try {
     const { reply, actions, contextId: nextContext } = await askLuma(
-      exchange.question, controller.signal, contextId, actionResults,
+      exchange.question, controller.signal, contextId, actionResults, {
+        theme: isDark.value ? 'dark' : 'light',
+        highContrast: isHighContrast.value,
+        custom: customColors.value !== null,
+        colors: currentColors.value,
+        style: customStyle.value,
+      },
     )
     if (controller.signal.aborted) return
     const results = await executeLumaActions(actions)
     for (const action of actions) {
-      const setting = action.name === 'set_theme' ? 'theme' : 'contrast'
+      const setting = action.name === 'set_theme' ? 'theme' : action.name === 'set_high_contrast' ? 'contrast' :
+        ['set_theme_colors', 'reset_theme_colors'].includes(action.name) ? 'colors' : 'style'
       if (!exchange.settings.includes(setting)) exchange.settings.push(setting)
     }
     // On avance le contexte seulement après avoir obtenu le résultat des actions.
     // En cas d'erreur, un nouvel essai réutilise le même historique.
     contextId = nextContext
-    actionResults = nextContext ? results.map(({ name, status }) => ({ name, status })) : []
+    actionResults = nextContext ? results.map(({ name, status, colors, visible, style }) =>
+      colors ? { name, status, colors, visible } : style ? { name, status, style } : { name, status }) : []
     exchange.answer = results.length ? results.map(({ message }) => message).join('\n') : reply
   } catch (error) {
     if (!controller.signal.aborted) {
@@ -138,7 +160,7 @@ async function resetConversation() {
           <span class="material-icons-round text-primary" aria-hidden="true">forum</span>
           Bonjour, je suis Luma !
         </h2>
-        <p class="mt-2">Je vous aide à utiliser Ginku au clavier, avec un lecteur d’écran ou en adaptant le thème et le contraste.</p>
+        <p class="mt-2">Je vous aide à utiliser Ginku au clavier, avec un lecteur d’écran ou en adaptant le thème, les couleurs, la lisibilité et la présentation.</p>
         <p class="mt-2 text-sm text-gray-600 dark:text-gray-300">Luma se souvient de vos échanges récents. Vos messages et les résultats des réglages sont envoyés à Google Gemini. La mémoire est temporaire (jusqu’à 30 minutes depuis la dernière réponse) et l’historique affiché disparaît quand vous quittez cette page. Évitez les informations personnelles.</p>
         <button v-if="exchanges.length" type="button" :disabled="pending"
           class="mt-3 min-h-11 rounded-xl border border-gray-500 px-4 font-semibold disabled:cursor-wait disabled:opacity-50"
@@ -168,6 +190,8 @@ async function resetConversation() {
           <template v-if="index === exchanges.length - 1">
             <ContrastSetting v-if="exchange.settings.includes('contrast')" />
             <ThemeSetting v-if="exchange.settings.includes('theme')" />
+            <ColorSetting v-if="exchange.settings.includes('colors')" />
+            <InterfaceSetting v-if="exchange.settings.includes('style')" />
           </template>
         </div>
       </div>

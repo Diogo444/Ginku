@@ -5,6 +5,8 @@ import ContrastSetting from '@/components/ContrastSetting.vue'
 import DataExport from '@/components/DataExport.vue'
 import DataImport from '@/components/DataImport.vue'
 import ThemeSetting from '@/components/ThemeSetting.vue'
+import ColorSetting from '@/components/ColorSetting.vue'
+import InterfaceSetting from '@/components/InterfaceSetting.vue'
 
 defineOptions({ name: 'ProfilPage' })
 
@@ -33,6 +35,8 @@ const legalLinks = [
         </div>
 
         <ThemeSetting />
+        <ColorSetting />
+        <InterfaceSetting />
         <ContrastSetting />
         <router-link to="/profil/accessibilite-ia"
           class="flex items-center gap-3 min-h-11 rounded-2xl bg-surface-light dark:bg-surface-dark p-4 sm:p-5 shadow-soft border border-gray-100 dark:border-gray-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">

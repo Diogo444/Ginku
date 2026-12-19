@@ -1,7 +1,11 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { Preferences } from '@capacitor/preferences'
+import { defaultPalette, isColorPatch, paletteVariables, resolvePalette, restorePalette } from '@/utils/colorPalette'
+import { defaultStyle, isStylePatch, styleVariables } from '@/utils/interfaceStyle'
 
 const STORAGE_KEY = 'ginku-theme'
+export const CUSTOM_COLORS_KEY = 'ginku-custom-colors'
+export const INTERFACE_STYLE_KEY = 'ginku-interface-style'
 let initializationPromise = null
 let persistenceQueue = Promise.resolve()
 let hasSavedTheme = false
@@ -21,6 +25,10 @@ const isValidTheme = (theme) => theme === 'dark' || theme === 'light'
 
 // État réactif du thème
 export const isDark = ref(getSystemPreference() === 'dark')
+export const customColors = ref(null)
+export const currentColors = computed(() => customColors.value ?? defaultPalette(isDark.value))
+export const customStyle = ref({})
+export const currentStyle = computed(() => ({ ...defaultStyle(), ...customStyle.value }))
 
 // Applique le thème au DOM
 const applyTheme = (dark) => {
@@ -29,10 +37,34 @@ const applyTheme = (dark) => {
   }
 }
 
-const persistTheme = (theme) => {
+function applyCustomColors(colors) {
+  customColors.value = colors
+  if (typeof document === 'undefined') return
+  const root = document.documentElement
+  root.classList.toggle('custom-theme', colors !== null)
+  // Seules des valeurs hexadécimales vérifiées deviennent des variables CSS.
+  for (const [name, value] of Object.entries(paletteVariables(colors ?? defaultPalette(isDark.value)))) {
+    if (colors) root.style.setProperty(name, value)
+    else root.style.removeProperty(name)
+  }
+}
+
+function applyInterfaceStyle(style) {
+  const previous = styleVariables(customStyle.value)
+  customStyle.value = style
+  if (typeof document === 'undefined') return
+  const root = document.documentElement
+  for (const name of Object.keys(previous)) root.style.removeProperty(name)
+  for (const [name, value] of Object.entries(styleVariables(style))) root.style.setProperty(name, value)
+  if (Object.keys(style).length) root.dataset.interfaceStyle = Object.keys(style).join(' ')
+  else delete root.dataset.interfaceStyle
+  root.toggleAttribute('data-underline-links', style.underlineLinks === true)
+}
+
+const persistTheme = (write) => {
   persistenceQueue = persistenceQueue
     .catch(() => undefined)
-    .then(() => Preferences.set({ key: STORAGE_KEY, value: theme }))
+    .then(write)
     .then(() => true)
     .catch((error) => {
       console.warn('Erreur lors de la sauvegarde du thème:', error)
@@ -41,6 +73,28 @@ const persistTheme = (theme) => {
   return persistenceQueue
 }
 
+async function loadCustomColors() {
+  try {
+    const { value } = await Preferences.get({ key: CUSTOM_COLORS_KEY })
+    if (!value) return
+    const colors = restorePalette(JSON.parse(value), isDark.value)
+    if (colors) applyCustomColors(colors)
+  } catch (error) {
+    console.warn('Erreur lors du chargement des couleurs personnalisées:', error)
+  }
+}
+
+async function loadInterfaceStyle() {
+  try {
+    const { value } = await Preferences.get({ key: INTERFACE_STYLE_KEY })
+    if (value) {
+      const style = JSON.parse(value)
+      if (isStylePatch(style)) applyInterfaceStyle(style)
+    }
+  } catch (error) {
+    console.warn('Erreur lors du chargement des réglages d’interface:', error)
+  }
+}
 const loadLegacyTheme = () => {
   if (typeof localStorage === 'undefined') return null
 
@@ -91,6 +145,8 @@ export const initializeTheme = () => {
       hasSavedTheme = legacyTheme !== null
       isDark.value = (legacyTheme || getSystemPreference()) === 'dark'
       applyTheme(isDark.value)
+    } finally {
+      await Promise.all([loadCustomColors(), loadInterfaceStyle()])
     }
   })()
 
@@ -104,7 +160,37 @@ export const setTheme = (theme) => {
   hasSavedTheme = true
   isDark.value = selectedTheme === 'dark'
   applyTheme(isDark.value)
-  return persistTheme(selectedTheme)
+  applyCustomColors(null)
+  return persistTheme(async () => {
+    await Preferences.set({ key: STORAGE_KEY, value: selectedTheme })
+    await Preferences.remove({ key: CUSTOM_COLORS_KEY })
+  })
+}
+
+/** Les corrections sont calculées et appliquées en un seul changement de palette. */
+export async function setCustomColors(patch) {
+  if (!isColorPatch(patch)) throw new Error('Choisissez des couleurs hexadécimales valides.')
+  const { colors, adjustments, changedColors } = resolvePalette(currentColors.value, patch)
+  applyCustomColors(colors)
+  const saved = await persistTheme(() => Preferences.set({ key: CUSTOM_COLORS_KEY, value: JSON.stringify(colors) }))
+  return { saved, colors, adjustments, changedColors }
+}
+
+export async function resetCustomColors() {
+  applyCustomColors(null)
+  return persistTheme(() => Preferences.remove({ key: CUSTOM_COLORS_KEY }))
+}
+
+export async function setInterfaceStyle(patch) {
+  if (!isStylePatch(patch)) throw new Error('Choisissez des réglages d’interface valides.')
+  const style = { ...customStyle.value, ...patch }
+  applyInterfaceStyle(style)
+  return persistTheme(() => Preferences.set({ key: INTERFACE_STYLE_KEY, value: JSON.stringify(style) }))
+}
+
+export async function resetInterfaceStyle() {
+  applyInterfaceStyle({})
+  return persistTheme(() => Preferences.remove({ key: INTERFACE_STYLE_KEY }))
 }
 
 // Applique immédiatement la préférence système pendant le chargement natif.

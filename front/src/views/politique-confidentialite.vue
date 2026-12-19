@@ -125,8 +125,8 @@ defineOptions({ name: 'PolitiqueConfidentialiteView' })
           la politique de confidentialité du service concerné s’applique.
         </p>
         <p class="mt-3">
-          Lorsque vous utilisez Luma, vos messages, le contexte de la conversation et les
-          résultats des réglages demandés sont transmis à Google Gemini pour générer les réponses.
+          Lorsque vous utilisez Luma, vos messages, le contexte de la conversation,
+          vos préférences d’apparence et les résultats des réglages demandés sont transmis à Google Gemini pour générer les réponses.
           Ginku conserve temporairement les échanges récents en mémoire sur son serveur,
           jusqu’à 30 minutes après chaque réponse. L’API Gemini est appelée avec son option
           de stockage des interactions désactivée. Quitter la page ou commencer une nouvelle

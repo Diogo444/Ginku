@@ -1,4 +1,6 @@
 import { HttpError } from '../../core/http-error.js'
+import { colorTools, isColorPatch } from './luma.colors.js'
+import { styleTools, isStylePatch } from './luma.styles.js'
 
 export const lumaTools = [
   {
@@ -25,6 +27,8 @@ export const lumaTools = [
       required: ['enabled'],
     },
   },
+  ...colorTools,
+  ...styleTools,
 ]
 
 /** Valide tout le lot avant de transmettre les actions locales au frontend. */
@@ -35,18 +39,28 @@ export function getLocalActions(calls) {
   const invalid = () => new HttpError(502, 'Luma n’a pas pu identifier les réglages à appliquer.')
   for (const { id, name, arguments: args } of calls) {
     if (typeof id !== 'string' || !id || ids.has(id) || seen.has(name) ||
-      !args || typeof args !== 'object' || Array.isArray(args) ||
-      Object.keys(args).length !== 1) throw invalid()
+      !args || typeof args !== 'object' || Array.isArray(args)) throw invalid()
 
-    if (name === 'set_theme' && ['light', 'dark'].includes(args.theme)) {
+    const keys = Object.keys(args).length
+    if (name === 'set_theme' && keys === 1 && ['light', 'dark'].includes(args.theme)) {
       actions.push({ name, theme: args.theme })
-    } else if (name === 'set_high_contrast' && typeof args.enabled === 'boolean') {
+    } else if (name === 'set_high_contrast' && keys === 1 && typeof args.enabled === 'boolean') {
       actions.push({ name, enabled: args.enabled })
+    } else if (name === 'set_theme_colors' && keys === 1 && isColorPatch(args.colors)) {
+      actions.push({ name, colors: args.colors })
+    } else if (name === 'reset_theme_colors' && keys === 0) {
+      actions.push({ name })
+    } else if (name === 'set_interface_style' && keys === 1 && isStylePatch(args.style)) {
+      actions.push({ name, style: args.style })
+    } else if (name === 'reset_interface_style' && keys === 0) {
+      actions.push({ name })
     } else {
       throw invalid()
     }
     seen.add(name)
     ids.add(id)
   }
+  if (seen.has('set_theme_colors') && seen.has('reset_theme_colors')) throw invalid()
+  if (seen.has('set_interface_style') && seen.has('reset_interface_style')) throw invalid()
   return actions
 }

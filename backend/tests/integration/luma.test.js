@@ -37,9 +37,9 @@ test('Luma isole son contexte et limite les appels valides par minute', async (t
   assert.match(params.system_instruction, /Luma.*accessibilité/)
   assert.equal(params.model, 'gemini-3.5-flash-lite')
   assert.equal(params.store, false)
-  assert.equal(params.generation_config.max_output_tokens, 256)
+  assert.equal(params.generation_config.max_output_tokens, 512)
   assert.equal(params.generation_config.tool_choice, 'auto')
-  assert.deepEqual(params.tools.map(({ name }) => name), ['set_theme', 'set_high_contrast'])
+  assert.deepEqual(params.tools.map(({ name }) => name), ['set_theme', 'set_high_contrast', 'set_theme_colors', 'reset_theme_colors', 'set_interface_style', 'reset_interface_style'])
   assert.equal(options.timeout_ms, 15_000)
   assert.equal(options.retries.strategy, 'none')
 
@@ -151,6 +151,83 @@ test('Luma réinjecte les résultats réels des fonctions avant le message suiva
   ])
   assert.deepEqual(input.at(-1), user('Est-ce que cela a fonctionné ?'))
   assert.equal(create.mock.callCount(), 2)
+})
+
+test('Luma transmet une palette partielle et mémorise les couleurs réellement appliquées', async (t) => {
+  const colors = {
+    background: '#FFFFFF', surface: '#FFFFFF', text: '#000000', surfaceText: '#000000',
+    secondaryText: '#444444', button: '#C52D45', buttonText: '#FFFFFF', accent: '#444444',
+    border: '#555555', navigation: '#FFFFFF', navigationText: '#000000',
+  }
+  const appearance = { theme: 'light', highContrast: false, custom: true, colors }
+  const call = { type: 'function_call', id: 'palette', name: 'set_theme_colors', arguments: {
+    colors: { background: '#FFFFFF', text: '#FFFFFF' },
+  } }
+  const create = t.mock.fn(async () => ({ status: 'requires_action', steps: [call] }))
+  const gemini = createGeminiClient({ apiKey: 'fictive', client: { interactions: { create } } })
+  const { request } = await startBackend(t, {}, gemini)
+  const first = await post(request, { message: 'Fond blanc et texte blanc', contextId: null, appearance })
+  assert.equal(first.status, 200)
+  const { actions, contextId } = await first.json()
+  assert.deepEqual(actions, [{ name: 'set_theme_colors', colors: call.arguments.colors }])
+  assert.match(create.mock.calls[0].arguments[0].system_instruction, /text\/surfaceText\/navigationText=#000000|text\/surfaceText\/navigationText\/[a-zA-Z/]+=#000000/)
+
+  create.mock.mockImplementationOnce(async () => ({
+    status: 'completed', output_text: 'Texte noir.', steps: [answer('Texte noir.')],
+  }))
+  const result = await post(request, {
+    message: 'Quelle couleur a été appliquée ?', contextId, appearance,
+    actionResults: [{ name: call.name, status: 'saved', colors, visible: true }],
+  })
+  assert.equal(result.status, 200)
+  const input = create.mock.calls[1].arguments[0].input
+  assert.deepEqual(JSON.parse(input[2].result[0].text), {
+    applied: true, saved: true, resolvedColors: colors, visible: true,
+  })
+
+  assert.equal((await post(request, { message: 'change', appearance: { ...appearance, colors: { ...colors, text: 'url(invalide)' } } })).status, 400)
+  for (const invalid of [{}, { text: 'blue' }, { unknown: '#123456' }, { text: '#12345678' }]) {
+    create.mock.mockImplementationOnce(async () => ({
+      status: 'requires_action', steps: [{ ...call, arguments: { colors: invalid } }],
+    }))
+    assert.equal((await post(request, { message: 'change' })).status, 502)
+  }
+
+  create.mock.mockImplementationOnce(async () => ({
+    status: 'requires_action', steps: [{ type: 'function_call', id: 'reset', name: 'reset_theme_colors', arguments: {} }],
+  }))
+  const reset = await post(request, { message: 'Rétablis les couleurs' })
+  assert.deepEqual((await reset.json()).actions, [{ name: 'reset_theme_colors' }])
+})
+
+test('Luma combine couleurs et style sans appel supplémentaire et valide les dimensions', async (t) => {
+  const steps = [
+    { type: 'function_call', id: 'color', name: 'set_theme_colors', arguments: { colors: { link: '#0000FF', icon: '#008000' } } },
+    { type: 'function_call', id: 'style', name: 'set_interface_style', arguments: { style: { buttonHeight: 60, textSize: 20, underlineLinks: true } } },
+  ]
+  const create = t.mock.fn(async () => ({ status: 'requires_action', steps }))
+  const gemini = createGeminiClient({ apiKey: 'fictive', client: { interactions: { create } } })
+  const { request } = await startBackend(t, {}, gemini)
+  const first = await post(request, { message: 'Liens bleus, icônes vertes, boutons grands et texte agrandi', contextId: null })
+  assert.equal(first.status, 200)
+  const { actions, contextId } = await first.json()
+  assert.deepEqual(actions, [
+    { name: 'set_theme_colors', colors: { link: '#0000FF', icon: '#008000' } },
+    { name: 'set_interface_style', style: { buttonHeight: 60, textSize: 20, underlineLinks: true } },
+  ])
+  assert.equal(create.mock.callCount(), 1)
+  create.mock.mockImplementationOnce(async () => ({ status: 'completed', output_text: 'Réglages appliqués.', steps: [answer('Réglages appliqués.')] }))
+  const next = await post(request, { message: 'Quels réglages ?', contextId, actionResults: [
+    { name: 'set_theme_colors', status: 'saved', colors: { link: '#0000FF', icon: '#008000' }, visible: true },
+    { name: 'set_interface_style', status: 'saved', style: { buttonHeight: 60, textSize: 20, underlineLinks: true } },
+  ] })
+  assert.equal(next.status, 200)
+  const input = create.mock.calls[1].arguments[0].input
+  assert.deepEqual(JSON.parse(input[4].result[0].text), { applied: true, saved: true, style: { buttonHeight: 60, textSize: 20, underlineLinks: true } })
+  for (const style of [{ iconSize: 400 }, { buttonHeight: 30 }, { textSize: '22px' }, { fontFamily: 'url(foo)' }, { underlineLinks: 'true' }]) {
+    create.mock.mockImplementationOnce(async () => ({ status: 'requires_action', steps: [{ ...steps[1], arguments: { style } }] }))
+    assert.equal((await post(request, { message: 'change' })).status, 502)
+  }
 })
 
 test('Luma borne la mémoire à vingt échanges et rejette les contextes expirés', async (t) => {

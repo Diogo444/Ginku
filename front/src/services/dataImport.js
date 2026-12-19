@@ -1,12 +1,14 @@
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { Preferences } from '@capacitor/preferences'
-import { waitForThemePersistence } from '@/stores/theme'
+import { CUSTOM_COLORS_KEY, INTERFACE_STYLE_KEY, waitForThemePersistence } from '@/stores/theme'
 import { waitForFavoritesPersistence } from '@/stores/favorites'
+import { isReadablePalette } from '@/utils/colorPalette'
+import { isStylePatch } from '@/utils/interfaceStyle'
 
 const GinkuDataImport = registerPlugin('GinkuDataImport')
 export const MAX_BACKUP_BYTES = 5 * 1024 * 1024
 const PREFERENCE_PREFIX = 'CapacitorStorage.'
-const LEGACY_PREFERENCES = ['ginku-theme', 'ginku-favorites', 'ginku-high-contrast']
+const LEGACY_PREFERENCES = ['ginku-theme', 'ginku-favorites', 'ginku-high-contrast', CUSTOM_COLORS_KEY, INTERFACE_STYLE_KEY]
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 const invalidBackup = () => new Error('Ce fichier n’est pas une sauvegarde Ginku valide (format version 1).')
 
@@ -21,6 +23,18 @@ function validatePreferences(preferences) {
   const contrast = preferences['ginku-high-contrast']
   if (theme != null && !['light', 'dark'].includes(theme)) throw invalidBackup()
   if (contrast != null && !['true', 'false'].includes(contrast)) throw invalidBackup()
+  const custom = preferences[CUSTOM_COLORS_KEY]
+  if (custom != null) {
+    let colors
+    try { colors = JSON.parse(custom) } catch { throw invalidBackup() }
+    if (!isReadablePalette(colors)) throw invalidBackup()
+  }
+  const rawStyle = preferences[INTERFACE_STYLE_KEY]
+  if (rawStyle != null) {
+    let style
+    try { style = JSON.parse(rawStyle) } catch { throw invalidBackup() }
+    if (!isStylePatch(style)) throw invalidBackup()
+  }
   const rawFavorites = preferences['ginku-favorites']
   if (rawFavorites == null) return
   let favorites

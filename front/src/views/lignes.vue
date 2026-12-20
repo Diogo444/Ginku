@@ -130,7 +130,7 @@ const groupedLignes = computed(() => {
                   size="md"
                 />
                 <div class="flex flex-col min-w-0">
-                  <span class="font-semibold text-gray-900 dark:text-gray-100 text-sm sm:text-[15px] truncate" aria-hidden="true">
+                  <span data-ui-role="destination" class="font-semibold text-gray-900 dark:text-gray-100 text-sm sm:text-[15px] truncate" aria-hidden="true">
                     {{ ligne.libellePublic?.split('<>')[0]?.trim() || ligne.libellePublic }}
                   </span>
                   <span class="text-[11px] sm:text-xs text-gray-500 dark:text-gray-400 truncate" aria-hidden="true">

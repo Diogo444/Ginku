@@ -150,7 +150,7 @@ onBeforeUnmount(() => {
           <h1 class="text-lg sm:text-xl font-semibold text-gray-900 dark:text-white leading-tight truncate">{{ origin }}</h1>
           <div v-if="currentDestination" class="flex items-center justify-center gap-1.5 sm:gap-2 mt-0.5 sm:mt-1 text-gray-500 dark:text-gray-400">
             <span class="material-icons-round text-xs sm:text-sm" aria-hidden="true">arrow_forward</span>
-            <span class="text-xs sm:text-sm truncate max-w-[200px]">{{ currentDestination }}</span>
+            <span data-ui-role="destination" class="text-xs sm:text-sm truncate max-w-[200px]">{{ currentDestination }}</span>
           </div>
         </div>
       </div>
@@ -215,7 +215,8 @@ onBeforeUnmount(() => {
           <!-- Nom de l'arrêt -->
           <div :class="['flex-grow pb-1.5 sm:pb-2 border-b border-gray-100 dark:border-gray-800 min-w-0', index === 0 || index === arrets.length - 1 ? 'pt-2 sm:pt-2.5' : 'pt-2.5 sm:pt-3']">
             <div class="flex justify-between items-center gap-2">
-              <span 
+              <span
+                data-ui-role="stop"
                 :class="[
                   'text-sm sm:text-base transition-colors truncate',
                   index === 0 || index === arrets.length - 1

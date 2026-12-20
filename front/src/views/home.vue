@@ -390,7 +390,7 @@ const formatTempsHoraire = (horaire) => {
                 </div>
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-2 min-w-0">
-                    <span class="text-sm font-semibold text-gray-800 dark:text-gray-100 truncate">{{ result.title }}</span>
+                    <span :data-ui-role="result.type === 'stop' ? 'stop' : result.type === 'line' ? 'destination' : undefined" class="text-sm font-semibold text-gray-800 dark:text-gray-100 truncate">{{ result.title }}</span>
                     <span class="shrink-0 rounded-full bg-gray-100 dark:bg-gray-800 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
                       {{ result.badge }}
                     </span>
@@ -454,8 +454,8 @@ const formatTempsHoraire = (horaire) => {
                 />
               </div>
               <div class="flex flex-col min-w-0">
-                <span class="font-semibold text-gray-900 dark:text-gray-100 text-sm sm:text-[15px] truncate">{{ fav.destination }}</span>
-                <span class="text-[11px] sm:text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1 mt-0.5 truncate">
+                <span data-ui-role="destination" class="font-semibold text-gray-900 dark:text-gray-100 text-sm sm:text-[15px] truncate">{{ fav.destination }}</span>
+                <span data-ui-role="stop" class="text-[11px] sm:text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1 mt-0.5 truncate">
                   {{ fav.nomArret }}
                 </span>
               </div>
@@ -486,6 +486,7 @@ const formatTempsHoraire = (horaire) => {
                   <span
                     v-for="(horaire, idx) in favoritesData.get(fav.id).horaires"
                     :key="idx"
+                    data-ui-role="schedule"
                     :class="[
                       'px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg font-semibold text-xs sm:text-sm',
                       formatTempsHoraire(horaire)?.isClose

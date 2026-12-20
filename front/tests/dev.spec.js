@@ -1083,3 +1083,48 @@ test('Luma : ergonomie sur très petit écran (320 px), accueil compact et barre
   await page.getByRole('button', { name: 'Nouvelle conversation' }).click()
   await expect(page.getByRole('button', { name: 'Changer de thème' })).toBeVisible()
 })
+
+test('Luma : tailles de texte indépendantes pour horaires, arrêts, destinations et texte secondaire', async ({ page, context }) => {
+  await context.route('**/api/getTempsLieu/**', (route) => route.fulfill({
+    json: {
+      nomExact: 'Gare Viotte',
+      listeTemps: [{
+        idArret: 'arret-1',
+        idLigne: '1',
+        numLignePublic: 'T1',
+        couleurFond: 'C52D45',
+        couleurTexte: 'FFFFFF',
+        destination: 'Hauts du Chazal',
+        modeTransport: 1,
+        temps: '4 min',
+        tempsRestant: '4 min',
+      }],
+    },
+  }))
+  await context.route('**/api/getVariantesDesservantArret/**', (route) => route.fulfill({ json: [] }))
+  await page.route('**/api/luma', (route) => route.fulfill({
+    json: {
+      reply: 'Tailles ajustées.',
+      contextId: lumaContext(1),
+      actions: [{
+        name: 'set_interface_style',
+        style: {
+          scheduleTextSize: 24,
+          stopTextSize: 22,
+          destinationTextSize: 20,
+          secondaryTextSize: 16,
+          buttonTextSize: 15,
+        },
+      }],
+    },
+  }))
+  await page.goto('/profil/accessibilite-ia')
+  await page.getByLabel('Votre message').fill('Mets les horaires en 24 px, les arrêts en 22 px, les destinations en 20 px et le texte secondaire en 16 px.')
+  await page.getByLabel('Votre message').press('Enter')
+  await expect(page.getByRole('log')).toContainText('Présentation personnalisée')
+
+  await page.goto('/arret/Gare%20Viotte')
+  await expect(page.getByRole('heading', { name: 'Gare Viotte' })).toHaveCSS('font-size', '22px')
+  await expect(page.locator('[data-ui-role="destination"]').first()).toHaveCSS('font-size', '20px')
+  await expect(page.locator('[data-ui-role="schedule"]').first()).toHaveCSS('font-size', '24px')
+})

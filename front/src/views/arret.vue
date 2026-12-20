@@ -261,10 +261,10 @@ onBeforeUnmount(() => {
       
       <!-- Nom de l'arrêt -->
       <div class="flex flex-col items-center justify-center space-y-1 pb-1 sm:pb-2">
-        <h1 class="text-lg sm:text-2xl font-semibold text-gray-900 dark:text-white leading-tight text-center">{{ route.params.nom }}</h1>
+        <h1 data-ui-role="stop" class="text-lg sm:text-2xl font-semibold text-gray-900 dark:text-white leading-tight text-center">{{ route.params.nom }}</h1>
         <div v-if="horaires?.nomExact && horaires.nomExact !== route.params.nom" class="flex items-center justify-center gap-1.5 text-gray-500 dark:text-gray-400">
           <span class="material-icons-round text-xs sm:text-sm" aria-hidden="true">place</span>
-          <span class="text-xs sm:text-sm">{{ horaires.nomExact }}</span>
+          <span data-ui-role="stop" class="text-xs sm:text-sm">{{ horaires.nomExact }}</span>
         </div>
       </div>
       
@@ -310,7 +310,7 @@ onBeforeUnmount(() => {
             
             <!-- Destination -->
             <div class="flex-grow min-w-0 flex flex-col justify-center">
-              <span class="text-sm sm:text-base font-semibold text-gray-900 dark:text-white truncate">
+              <span data-ui-role="destination" class="text-sm sm:text-base font-semibold text-gray-900 dark:text-white truncate">
                 {{ groupe.destination }}
                 <span v-if="groupe.precisionDestination" class="font-normal text-gray-500 text-xs sm:text-sm">
                   {{ groupe.precisionDestination }}
@@ -344,6 +344,7 @@ onBeforeUnmount(() => {
             <button
               v-for="(horaire, idx) in groupe.horaires"
               :key="idx"
+              data-ui-role="schedule"
               @click="horaire.numVehicule && openVehicleModal(horaire.numVehicule)"
               :class="[
                 'px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg sm:rounded-xl font-semibold text-sm sm:text-base transition-all',

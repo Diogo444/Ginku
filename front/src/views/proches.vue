@@ -836,7 +836,7 @@ onBeforeUnmount(() => {
             <div class="flex items-start justify-between gap-3">
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-2">
-                  <h2 class="text-base font-semibold text-gray-900 dark:text-white sm:text-lg">
+                  <h2 data-ui-role="stop" class="text-base font-semibold text-gray-900 dark:text-white sm:text-lg">
                     {{ stop.nom }}
                   </h2>
                   <span
@@ -932,7 +932,7 @@ onBeforeUnmount(() => {
 
                   <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-2">
-                      <p class="min-w-0 flex-1 truncate text-sm font-semibold text-gray-900 dark:text-white">
+                      <p data-ui-role="destination" class="min-w-0 flex-1 truncate text-sm font-semibold text-gray-900 dark:text-white">
                         {{ group.destination }}
                       </p>
                       <span
@@ -960,6 +960,7 @@ onBeforeUnmount(() => {
                       <span
                         v-for="passage in group.passages"
                         :key="passage.key"
+                        data-ui-role="schedule"
                         :class="[
                           'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[13px] font-semibold',
                           passage.isClose

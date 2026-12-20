@@ -224,10 +224,26 @@ test('Luma combine couleurs et style sans appel supplémentaire et valide les di
   assert.equal(next.status, 200)
   const input = create.mock.calls[1].arguments[0].input
   assert.deepEqual(JSON.parse(input[4].result[0].text), { applied: true, saved: true, style: { buttonHeight: 60, textSize: 20, underlineLinks: true } })
-  for (const style of [{ iconSize: 400 }, { buttonHeight: 30 }, { textSize: '22px' }, { fontFamily: 'url(foo)' }, { underlineLinks: 'true' }]) {
+  for (const style of [{ iconSize: 400 }, { buttonHeight: 30 }, { textSize: '22px' }, { fontFamily: 'url(foo)' }, { underlineLinks: 'true' }, { scheduleTextSize: 40 }, { stopTextSize: 8 }, { secondaryTextSize: 30 }]) {
     create.mock.mockImplementationOnce(async () => ({ status: 'requires_action', steps: [{ ...steps[1], arguments: { style } }] }))
     assert.equal((await post(request, { message: 'change' })).status, 502)
   }
+
+  create.mock.mockImplementationOnce(async () => ({
+    status: 'requires_action',
+    steps: [{
+      type: 'function_call',
+      id: 'transport-sizes',
+      name: 'set_interface_style',
+      arguments: { style: { scheduleTextSize: 24, stopTextSize: 22, destinationTextSize: 20, secondaryTextSize: 16 } },
+    }],
+  }))
+  const transportSizes = await post(request, { message: 'Agrandis les horaires, les arrêts, les destinations et le texte secondaire.' })
+  assert.equal(transportSizes.status, 200)
+  assert.deepEqual((await transportSizes.json()).actions, [{
+    name: 'set_interface_style',
+    style: { scheduleTextSize: 24, stopTextSize: 22, destinationTextSize: 20, secondaryTextSize: 16 },
+  }])
 })
 
 test('Luma borne la mémoire à vingt échanges et rejette les contextes expirés', async (t) => {

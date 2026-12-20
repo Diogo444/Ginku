@@ -41,8 +41,31 @@ via **Server-Sent Events** tout en conservant une rétrocompatibilité JSON :
   - Une région `role="status"` dédiée (`conversationStatus`) annonce de manière fiable le
     démarrage (*« Luma prépare sa réponse… »*), puis la réponse complète une seule fois en
     fin de flux (*« Luma : … »*).
-  - En cas d’erreur en cours de flux, le texte partiel et le statut sont effacés et l’erreur
-    est annoncée immédiatement via `role="alert"` avec le bouton « Réessayer ».
+- **En cas d’erreur en cours de flux**, le texte partiel et le statut sont effacés et l’erreur
+  est annoncée immédiatement via `role="alert"` avec le bouton « Réessayer ».
+
+## Tailles de texte personnalisables (function calling & profil)
+
+L’outil `set_interface_style` (et le panneau manuel *Présentation personnalisée*) permet à
+l’utilisateur de régler indépendamment la taille de chaque type de texte :
+
+| Rôle | Clé `style` | Plage (px) | Défaut (px) | Cibles principales |
+| --- | --- | --- | ---: | --- |
+| Texte normal | `textSize` | 12 – 28 | 16 | Corps de texte, paragraphes |
+| Grands titres | `headingSize` | 18 – 40 | 24 | `h1`, `h2`, `h3`–`h6` |
+| Texte secondaire | `secondaryTextSize` | 10 – 24 | 12 | Sous-titres, métadonnées, indications |
+| Horaires | `scheduleTextSize` | 12 – 32 | 14 | Prochains passages (`[data-ui-role="schedule"]`) |
+| Noms d’arrêts | `stopTextSize` | 12 – 32 | 16 | Arrêts (`[data-ui-role="stop"]`) |
+| Destinations & lignes | `destinationTextSize` | 12 – 28 | 15 | Destinations / libellés de lignes (`[data-ui-role="destination"]`) |
+| Boutons | `buttonTextSize` | 12 – 28 | 16 | Boutons d’action |
+| Liens | `linkSize` | 12 – 28 | 16 | Liens textuels |
+| Champs de saisie | `fieldTextSize` | 12 – 28 | 16 | `input`, `select`, `textarea` |
+| Navigation basse | `navigationTextSize` | 10 – 22 | 10 | Libellés de la barre de navigation |
+
+Les rôles métier (`scheduleTextSize`, `stopTextSize`, `destinationTextSize`) s’appuient sur
+des attributs `data-ui-role` dans `home.vue`, `arret.vue`, `arretFromLigne.vue`, `proches.vue`
+et `lignes.vue` et priment sur les règles génériques de boutons ou de liens afin de garder un
+réglage vraiment indépendant pour chaque élément.
 
 ## Interface mobile et petits écrans
 

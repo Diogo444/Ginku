@@ -23,18 +23,22 @@ html[data-interface-style~="textSize"] .material-icons-round {
 html[data-interface-style~="headingSize"] h1 { font-size: var(--ui-heading-size) !important; }
 html[data-interface-style~="headingSize"] h2 { font-size: calc(var(--ui-heading-size) * .85) !important; }
 html[data-interface-style~="headingSize"] :where(h3, h4, h5, h6) { font-size: calc(var(--ui-heading-size) * .72) !important; }
+html[data-interface-style~="secondaryTextSize"] :where(p, span, small):is(.text-xs, [class*="text-gray-400"], [class*="text-gray-500"], [class*="text-gray-600"], [class*="dark:text-gray-300"], [class*="dark:text-gray-400"]):not(.material-icons-round, .bottom-nav-item *, [data-line-badge] *, [data-ui-role], [data-ui-role] *, button *, a *) { font-size: var(--ui-secondary-text-size) !important; }
 html[data-interface-style~="textWeight"] :where(p, label, li, span:not(.material-icons-round)):not([class*="font-bold"], [class*="font-semibold"]) { font-weight: var(--ui-text-weight); }
 html[data-interface-style~="lineHeight"] :where(p, label, li, h1, h2, h3, a, button, input, select, textarea) { line-height: var(--ui-line-height) !important; }
 html[data-interface-style~="letterSpacing"] :where(p, label, li, h1, h2, h3, a, button, input, select, textarea) { letter-spacing: var(--ui-letter-spacing) !important; }
 
 /* Les contrôles gardent des zones tactiles confortables lorsque leur texte grandit. */
-html[data-interface-style~="buttonTextSize"] :where(button:not([role="switch"]), a.bg-primary, a[class~="bg-primary/10"]):not(.bottom-nav-item) { font-size: var(--ui-button-text-size) !important; }
+html[data-interface-style~="buttonTextSize"] :where(button:not([role="switch"]), a.bg-primary, a[class~="bg-primary/10"]):not(.bottom-nav-item, [data-ui-role]) { font-size: var(--ui-button-text-size) !important; }
 html[data-interface-style~="buttonWeight"] :where(button:not([role="switch"]), a.bg-primary, a[class~="bg-primary/10"]) { font-weight: var(--ui-button-weight) !important; }
 html[data-interface-style~="buttonHeight"] :where(button:not([role="switch"]), a.bg-primary, a[class~="bg-primary/10"]) { min-height: var(--ui-button-height) !important; }
 html[data-interface-style~="buttonRadius"] :where(button:not([role="switch"]), a.bg-primary, a[class~="bg-primary/10"]) { border-radius: var(--ui-button-radius) !important; }
-html[data-interface-style~="linkSize"] :where(a:not(.bottom-nav-item, .bg-primary, [class~="bg-primary/10"]), a:not(.bottom-nav-item, .bg-primary, [class~="bg-primary/10"]) span:not(.material-icons-round)) { font-size: var(--ui-link-size) !important; }
+html[data-interface-style~="linkSize"] :where(a:not(.bottom-nav-item, .bg-primary, [class~="bg-primary/10"]), a:not(.bottom-nav-item, .bg-primary, [class~="bg-primary/10"]) span:not(.material-icons-round, [data-ui-role], [data-ui-role] *)) { font-size: var(--ui-link-size) !important; }
 html[data-interface-style~="linkWeight"] :where(a:not(.bottom-nav-item, .bg-primary, [class~="bg-primary/10"]), a:not(.bottom-nav-item, .bg-primary, [class~="bg-primary/10"]) span:not(.material-icons-round)) { font-weight: var(--ui-link-weight) !important; }
 html[data-underline-links] :where(a:not(.bottom-nav-item, .bg-primary, [class~="bg-primary/10"])) { text-decoration: underline !important; text-underline-offset: .15em; }
+html[data-interface-style~="stopTextSize"] :where([data-ui-role="stop"], [data-ui-role="stop"] > span:not(.material-icons-round)) { font-size: var(--ui-stop-text-size) !important; }
+html[data-interface-style~="destinationTextSize"] :where([data-ui-role="destination"]) { font-size: var(--ui-destination-text-size) !important; }
+html[data-interface-style~="scheduleTextSize"] :where([data-ui-role="schedule"], [data-ui-role="schedule"] :where(span):not(.live-dot)) { font-size: var(--ui-schedule-text-size) !important; }
 html[data-interface-style~="iconSize"] .material-icons-round { font-size: var(--ui-icon-size) !important; }
 html[data-interface-style~="navigationIconSize"] .bottom-nav-item .material-icons-round { font-size: var(--ui-navigation-icon-size) !important; }
 html[data-interface-style~="navigationTextSize"] .bottom-nav-item > span:not(.material-icons-round) { font-size: var(--ui-navigation-text-size) !important; }

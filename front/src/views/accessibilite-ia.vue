@@ -91,6 +91,16 @@ function send(message) {
   requestAnswer(exchange)
 }
 
+function currentAppearance() {
+  return {
+    theme: isDark.value ? 'dark' : 'light',
+    highContrast: isHighContrast.value,
+    custom: customColors.value !== null,
+    colors: currentColors.value,
+    style: customStyle.value,
+  }
+}
+
 async function requestAnswer(exchange) {
   if (pending.value || contextExpired.value) return
   pending.value = true
@@ -105,13 +115,7 @@ async function requestAnswer(exchange) {
 
   try {
     const { reply, actions, contextId: nextContext } = await askLuma(
-      exchange.question, controller.signal, contextId, actionResults, {
-        theme: isDark.value ? 'dark' : 'light',
-        highContrast: isHighContrast.value,
-        custom: customColors.value !== null,
-        colors: currentColors.value,
-        style: customStyle.value,
-      },
+      exchange.question, controller.signal, contextId, actionResults, currentAppearance(),
       {
         onDelta: (chunk) => {
           if (controller.signal.aborted) return
@@ -129,9 +133,36 @@ async function requestAnswer(exchange) {
     // On avance le contexte seulement après avoir obtenu le résultat des actions.
     // En cas d'erreur, un nouvel essai réutilise le même historique.
     contextId = nextContext
-    actionResults = nextContext ? results.map(({ name, status, colors, visible, style }) =>
+    const pendingResults = nextContext ? results.map(({ name, status, colors, visible, style }) =>
       colors ? { name, status, colors, visible } : style ? { name, status, style } : { name, status }) : []
+    actionResults = pendingResults
     exchange.answer = results.length ? results.map(({ message }) => message).join('\n') : reply
+
+    // Si des actions ont été exécutées dans une conversation active, on renvoie
+    // immédiatement les résultats réels à Gemini pour obtenir une réponse naturelle.
+    if (nextContext && pendingResults.length) {
+      let streamedReply = ''
+      try {
+        const followUp = await askLuma(
+          null, controller.signal, nextContext, pendingResults, currentAppearance(),
+          {
+            onDelta: (chunk) => {
+              if (controller.signal.aborted) return
+              streamedReply += chunk
+              exchange.answer = streamedReply
+            },
+          },
+        )
+        if (controller.signal.aborted) return
+        contextId = followUp.contextId
+        actionResults = []
+        exchange.answer = followUp.reply
+      } catch (followUpError) {
+        if (controller.signal.aborted) return
+        if (followUpError.status === 409) contextExpired.value = true
+      }
+    }
+
     conversationStatus.value = `Luma : ${exchange.answer}`
   } catch (error) {
     if (!controller.signal.aborted) {

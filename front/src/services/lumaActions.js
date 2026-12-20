@@ -76,9 +76,14 @@ export async function executeLumaActions(actions) {
     } else {
       const reset = name === 'reset_interface_style'
       const saved = reset ? await resetInterfaceStyle() : await setInterfaceStyle(action.style)
+      const formatStyleValue = (role, value) => {
+        if (typeof value === 'boolean') return value ? 'activé' : 'désactivé'
+        if (['fontFamily', 'textWeight', 'buttonWeight', 'linkWeight', 'lineHeight'].includes(role)) return String(value)
+        return `${value} px`
+      }
       const message = reset ? 'La présentation d’origine est rétablie.' :
         'Présentation personnalisée : ' + Object.entries(action.style).map(([role, value]) =>
-          `${styleFields[role].label} ${typeof value === 'boolean' ? value ? 'activé' : 'désactivé' : value}`).join(', ') + '.'
+          `${styleFields[role].label.replace(/\s*\(px\)$/, '')} ${formatStyleValue(role, value)}`).join(', ') + '.'
       results.set(name, { name, status: saved ? 'saved' : 'unsaved', style: reset ? {} : action.style,
         message: message + (saved ? '' : '\nLa sauvegarde a échoué.') })
     }

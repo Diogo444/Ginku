@@ -224,7 +224,7 @@ test('Luma combine couleurs et style sans appel supplémentaire et valide les di
   assert.equal(next.status, 200)
   const input = create.mock.calls[1].arguments[0].input
   assert.deepEqual(JSON.parse(input[4].result[0].text), { applied: true, saved: true, style: { buttonHeight: 60, textSize: 20, underlineLinks: true } })
-  for (const style of [{ iconSize: 400 }, { buttonHeight: 30 }, { textSize: '22px' }, { fontFamily: 'url(foo)' }, { underlineLinks: 'true' }, { scheduleTextSize: 40 }, { stopTextSize: 8 }, { secondaryTextSize: 30 }]) {
+  for (const style of [{ iconSize: 400 }, { buttonHeight: 30 }, { textSize: '22px' }, { fontFamily: 'url(foo)' }, { underlineLinks: 'true' }, { scheduleTextSize: 120 }, { stopTextSize: 4 }, { secondaryTextSize: 100 }]) {
     create.mock.mockImplementationOnce(async () => ({ status: 'requires_action', steps: [{ ...steps[1], arguments: { style } }] }))
     assert.equal((await post(request, { message: 'change' })).status, 502)
   }
@@ -235,15 +235,32 @@ test('Luma combine couleurs et style sans appel supplémentaire et valide les di
       type: 'function_call',
       id: 'transport-sizes',
       name: 'set_interface_style',
-      arguments: { style: { scheduleTextSize: 24, stopTextSize: 22, destinationTextSize: 20, secondaryTextSize: 16 } },
+      arguments: { style: { scheduleTextSize: 48, stopTextSize: 22, destinationTextSize: 20, secondaryTextSize: 16 } },
     }],
   }))
-  const transportSizes = await post(request, { message: 'Agrandis les horaires, les arrêts, les destinations et le texte secondaire.' })
+  const transportSizes = await post(request, { message: 'Mets les horaires à 48 px, les arrêts à 22 px, les destinations à 20 px et le texte secondaire à 16 px.', contextId: null })
   assert.equal(transportSizes.status, 200)
-  assert.deepEqual((await transportSizes.json()).actions, [{
+  const transportData = await transportSizes.json()
+  assert.deepEqual(transportData.actions, [{
     name: 'set_interface_style',
-    style: { scheduleTextSize: 24, stopTextSize: 22, destinationTextSize: 20, secondaryTextSize: 16 },
+    style: { scheduleTextSize: 48, stopTextSize: 22, destinationTextSize: 20, secondaryTextSize: 16 },
   }])
+
+  // Tour 2 automatique (message: null) avec actionResults -> réponse conversationnelle sans user_input vide.
+  create.mock.mockImplementationOnce(async () => ({
+    status: 'completed',
+    output_text: 'J’ai mis les horaires à 48 px.',
+    steps: [answer('J’ai mis les horaires à 48 px.')],
+  }))
+  const continuation = await post(request, {
+    message: null,
+    contextId: transportData.contextId,
+    actionResults: [{ name: 'set_interface_style', status: 'saved', style: { scheduleTextSize: 48, stopTextSize: 22, destinationTextSize: 20, secondaryTextSize: 16 } }],
+  })
+  assert.equal(continuation.status, 200)
+  assert.equal((await continuation.json()).reply, 'J’ai mis les horaires à 48 px.')
+  const contInput = create.mock.calls.at(-1).arguments[0].input
+  assert.equal(contInput.at(-1).type, 'function_result')
 })
 
 test('Luma borne la mémoire à vingt échanges et rejette les contextes expirés', async (t) => {

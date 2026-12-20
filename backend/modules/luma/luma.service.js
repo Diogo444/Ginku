@@ -10,8 +10,9 @@ export function createLumaService(gemini) {
   const conversations = createConversationStore()
 
   function prepareTurn(message, contextId, actionResults, appearance) {
+    const isContinuation = message == null && contextId != null && Array.isArray(actionResults) && actionResults.length > 0
     const input = typeof message === 'string' ? message.trim() : ''
-    if (!input || input.length > 1000) {
+    if (!isContinuation && (!input || input.length > 1000)) {
       throw new HttpError(400, 'Le message doit contenir entre 1 et 1 000 caractères.')
     }
     if (!gemini) throw new HttpError(503, 'Luma est indisponible.')
@@ -20,7 +21,7 @@ export function createLumaService(gemini) {
     const withMemory = contextId !== undefined
     const previousTurns = conversations.resume(contextId, actionResults)
     const currentAppearance = validateAppearance(appearance)
-    const currentInput = userStep(input)
+    const currentInput = isContinuation ? null : userStep(input)
     const now = Date.now()
     if (now >= resetAt) {
       resetAt = now + 60_000
@@ -28,7 +29,7 @@ export function createLumaService(gemini) {
     }
     if (++requests > 20) throw new HttpError(429, 'Trop de demandes. Réessayez dans une minute.')
     return {
-      payload: withMemory ? [...previousTurns.flat(), currentInput] : input,
+      payload: withMemory ? [...previousTurns.flat(), ...(currentInput ? [currentInput] : [])] : input,
       withMemory,
       previousTurns,
       currentInput,
@@ -37,15 +38,18 @@ export function createLumaService(gemini) {
   }
 
   function finalizeTurn({ withMemory, previousTurns, currentInput }, { reply, calls, steps }) {
-    // Le frontend confirme immédiatement les actions. Leurs résultats seront
-    // transmis à Gemini avec le message suivant, sans appel supplémentaire.
+    // Le frontend confirme immédiatement les actions. Leurs résultats sont ensuite
+    // renvoyés à Gemini pour obtenir une réponse conversationnelle naturelle.
     const response = calls ? {
-      reply: 'Vous pouvez modifier ces réglages dans Ginku.',
+      reply: 'Réglages appliqués sur votre appareil.',
       actions: getLocalActions(calls),
     } : { reply }
     if (withMemory) {
       if (!steps.length) throw new HttpError(502, 'Luma n’a pas pu conserver le dernier échange.')
-      response.contextId = conversations.remember([...previousTurns, [currentInput, ...steps]], calls ?? [])
+      const updatedTurns = currentInput
+        ? [...previousTurns, [currentInput, ...steps]]
+        : [...previousTurns.slice(0, -1), [...previousTurns.at(-1), ...steps]]
+      response.contextId = conversations.remember(updatedTurns, calls ?? [])
     }
     return response
   }

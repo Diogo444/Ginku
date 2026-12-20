@@ -733,10 +733,18 @@ test('Accessibilité IA : actions combinées, confirmation et persistance dans l
   await page.emulateMedia({ colorScheme: 'light' })
   const calls = []
   await page.route('**/api/luma', (route) => {
-    calls.push(route.request().postDataJSON())
+    const body = route.request().postDataJSON()
+    calls.push(body)
+    if (body.message === null) {
+      const dark = body.actionResults[0]?.status === 'saved' && calls.length <= 2
+      return route.fulfill({ json: {
+        reply: dark ? 'Le thème sombre et le contraste élevé sont activés.' : 'Le thème clair et le contraste élevé désactivé sont appliqués.',
+        contextId: lumaContext(calls.length),
+      } })
+    }
     const enabled = calls.length === 1
     return route.fulfill({ json: {
-      reply: 'Vous pouvez modifier ces réglages dans Ginku.',
+      reply: 'Réglages appliqués sur votre appareil.',
       contextId: lumaContext(calls.length),
       actions: [
         { name: 'set_theme', theme: enabled ? 'dark' : 'light' },
@@ -750,8 +758,7 @@ test('Accessibilité IA : actions combinées, confirmation et persistance dans l
   // Les actions sont reconnues grâce à leur nom, même sans les mots des raccourcis.
   await input.fill('Adapte mon affichage pour la soirée.')
   await input.press('Enter')
-  await expect(log).toContainText('Le thème sombre est activé.')
-  await expect(log).toContainText('Le contraste élevé est activé.')
+  await expect(log).toContainText('Le thème sombre et le contraste élevé sont activés.')
   await expect(log.getByRole('combobox', { name: 'Thème' })).toHaveValue('dark')
   await expect(log.getByRole('switch', { name: 'Contraste élevé' })).toBeChecked()
   await expect(page.locator('html')).toHaveClass(/\bdark\b/)
@@ -759,22 +766,26 @@ test('Accessibilité IA : actions combinées, confirmation et persistance dans l
   await expect(input).toBeFocused()
   await input.fill('Annule ces deux changements.')
   await input.press('Enter')
-  await expect(log).toContainText('Le thème clair est activé.')
-  await expect(log).toContainText('Le contraste élevé est désactivé.')
+  await expect(log).toContainText('Le thème clair et le contraste élevé désactivé sont appliqués.')
   await page.getByRole('link', { name: 'Retour à mon profil' }).click()
   await expect(page.getByRole('combobox', { name: 'Thème' })).toHaveValue('light')
   await expect(page.getByRole('switch', { name: 'Contraste élevé' })).not.toBeChecked()
   await page.reload()
   await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
   await expect(page.locator('html')).not.toHaveClass(/high-contrast/)
-  expect(calls).toHaveLength(2)
+  expect(calls).toHaveLength(4)
   expect(calls[1]).toMatchObject({
-    message: 'Annule ces deux changements.',
+    message: null,
     contextId: lumaContext(1),
     actionResults: [
       { name: 'set_theme', status: 'saved' },
       { name: 'set_high_contrast', status: 'saved' },
     ],
+  })
+  expect(calls[2]).toMatchObject({
+    message: 'Annule ces deux changements.',
+    contextId: lumaContext(2),
+    actionResults: [],
   })
 })
 
@@ -806,33 +817,30 @@ test('Accessibilité IA : confirme chaque résultat réel en cas d’échec de s
   })
   const calls = []
   await page.route('**/api/luma', (route) => {
-    calls.push(route.request().postDataJSON())
-    return route.fulfill({ json: calls.length > 1
-      ? { reply: 'Le contraste a échoué.', contextId: lumaContext(2) }
-      : {
-        reply: 'Réglages.',
-        contextId: lumaContext(1),
-        actions: [
-          { name: 'set_theme', theme: 'dark' },
-          { name: 'set_high_contrast', enabled: true },
-        ],
-      },
-    })
+    const body = route.request().postDataJSON()
+    calls.push(body)
+    if (body.message === null) {
+      return route.fulfill({ json: { reply: 'Le thème sombre est activé, mais le contraste a échoué.', contextId: lumaContext(2) } })
+    }
+    return route.fulfill({ json: {
+      reply: 'Réglages.',
+      contextId: lumaContext(1),
+      actions: [
+        { name: 'set_theme', theme: 'dark' },
+        { name: 'set_high_contrast', enabled: true },
+      ],
+    } })
   })
   await page.goto('/profil/accessibilite-ia')
   await page.getByLabel('Votre message').fill('Adapte mon affichage.')
   await page.getByLabel('Votre message').press('Enter')
   const log = page.getByRole('log')
-  await expect(log).toContainText('Le thème sombre est activé.')
-  await expect(log).toContainText('Impossible de modifier le contraste élevé.')
+  await expect(log).toContainText('Le thème sombre est activé, mais le contraste a échoué.')
   await expect(log.getByRole('switch', { name: 'Contraste élevé' })).not.toBeChecked()
   await expect(page.locator('html')).toHaveClass(/\bdark\b/)
   await expect(page.locator('html')).not.toHaveClass(/high-contrast/)
-  await page.getByLabel('Votre message').fill('Est-ce que cela a fonctionné ?')
-  await page.getByLabel('Votre message').press('Enter')
-  await expect(log).toContainText('Le contraste a échoué.')
   expect(calls[1]).toMatchObject({
-    message: 'Est-ce que cela a fonctionné ?',
+    message: null,
     contextId: lumaContext(1),
     actionResults: [
       { name: 'set_theme', status: 'saved' },
@@ -877,7 +885,11 @@ test('Accessibilité IA : couleurs demandées, contraste corrigé, mémoire et p
   await page.emulateMedia({ colorScheme: 'light' })
   const calls = []
   await page.route('**/api/luma', (route) => {
-    calls.push(route.request().postDataJSON())
+    const body = route.request().postDataJSON()
+    if (body.message === null) {
+      return route.fulfill({ status: 503, json: { error: 'Repli local' } })
+    }
+    calls.push(body)
     const actions = [
       { name: 'set_theme_colors', colors: {
         background: '#000000', text: '#FFFFFF', surface: '#FF0000', surfaceText: '#0000FF',
@@ -970,7 +982,9 @@ test('Luma : liens, icônes, champs et présentation sont personnalisés indépe
   await page.setViewportSize({ width: 390, height: 844 })
   const calls = []
   await page.route('**/api/luma', (route) => {
-    calls.push(route.request().postDataJSON())
+    const body = route.request().postDataJSON()
+    if (body.message === null) return route.fulfill({ status: 503, json: { error: 'Repli local' } })
+    calls.push(body)
     return route.fulfill({ json: { reply: 'Apparence.', contextId: lumaContext(calls.length),
       actions: calls.length === 1 ? [
         { name: 'set_theme_colors', colors: { icon: '#008000', link: '#0000FF', heading: '#800080', input: '#FFFFCC', inputText: '#000000', secondaryButton: '#DDDDFF' } },
@@ -1102,29 +1116,37 @@ test('Luma : tailles de texte indépendantes pour horaires, arrêts, destination
     },
   }))
   await context.route('**/api/getVariantesDesservantArret/**', (route) => route.fulfill({ json: [] }))
-  await page.route('**/api/luma', (route) => route.fulfill({
-    json: {
-      reply: 'Tailles ajustées.',
-      contextId: lumaContext(1),
-      actions: [{
-        name: 'set_interface_style',
-        style: {
-          scheduleTextSize: 24,
-          stopTextSize: 22,
-          destinationTextSize: 20,
-          secondaryTextSize: 16,
-          buttonTextSize: 15,
-        },
-      }],
-    },
-  }))
+  await page.route('**/api/luma', (route) => {
+    const body = route.request().postDataJSON()
+    if (body.message === null) {
+      return route.fulfill({
+        json: { reply: 'J’ai mis les horaires à 48 px, les arrêts à 22 px, les destinations à 20 px et le texte secondaire à 16 px.', contextId: lumaContext(2) },
+      })
+    }
+    return route.fulfill({
+      json: {
+        reply: 'Tailles ajustées.',
+        contextId: lumaContext(1),
+        actions: [{
+          name: 'set_interface_style',
+          style: {
+            scheduleTextSize: 48,
+            stopTextSize: 22,
+            destinationTextSize: 20,
+            secondaryTextSize: 16,
+            buttonTextSize: 15,
+          },
+        }],
+      },
+    })
+  })
   await page.goto('/profil/accessibilite-ia')
-  await page.getByLabel('Votre message').fill('Mets les horaires en 24 px, les arrêts en 22 px, les destinations en 20 px et le texte secondaire en 16 px.')
+  await page.getByLabel('Votre message').fill('Mets les horaires en 48 px, les arrêts en 22 px, les destinations en 20 px et le texte secondaire en 16 px.')
   await page.getByLabel('Votre message').press('Enter')
-  await expect(page.getByRole('log')).toContainText('Présentation personnalisée')
+  await expect(page.getByRole('log')).toContainText('J’ai mis les horaires à 48 px')
 
   await page.goto('/arret/Gare%20Viotte')
   await expect(page.getByRole('heading', { name: 'Gare Viotte' })).toHaveCSS('font-size', '22px')
   await expect(page.locator('[data-ui-role="destination"]').first()).toHaveCSS('font-size', '20px')
-  await expect(page.locator('[data-ui-role="schedule"]').first()).toHaveCSS('font-size', '24px')
+  await expect(page.locator('[data-ui-role="schedule"]').first()).toHaveCSS('font-size', '48px')
 })

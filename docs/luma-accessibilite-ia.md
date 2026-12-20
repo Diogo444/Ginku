@@ -47,20 +47,33 @@ via **Server-Sent Events** tout en conservant une rétrocompatibilité JSON :
 ## Tailles de texte personnalisables (function calling & profil)
 
 L’outil `set_interface_style` (et le panneau manuel *Présentation personnalisée*) permet à
-l’utilisateur de régler indépendamment la taille de chaque type de texte :
+l’utilisateur de régler librement et indépendamment la taille de chaque type de texte :
 
 | Rôle | Clé `style` | Plage (px) | Défaut (px) | Cibles principales |
 | --- | --- | --- | ---: | --- |
-| Texte normal | `textSize` | 12 – 28 | 16 | Corps de texte, paragraphes |
-| Grands titres | `headingSize` | 18 – 40 | 24 | `h1`, `h2`, `h3`–`h6` |
-| Texte secondaire | `secondaryTextSize` | 10 – 24 | 12 | Sous-titres, métadonnées, indications |
-| Horaires | `scheduleTextSize` | 12 – 32 | 14 | Prochains passages (`[data-ui-role="schedule"]`) |
-| Noms d’arrêts | `stopTextSize` | 12 – 32 | 16 | Arrêts (`[data-ui-role="stop"]`) |
-| Destinations & lignes | `destinationTextSize` | 12 – 28 | 15 | Destinations / libellés de lignes (`[data-ui-role="destination"]`) |
-| Boutons | `buttonTextSize` | 12 – 28 | 16 | Boutons d’action |
-| Liens | `linkSize` | 12 – 28 | 16 | Liens textuels |
-| Champs de saisie | `fieldTextSize` | 12 – 28 | 16 | `input`, `select`, `textarea` |
-| Navigation basse | `navigationTextSize` | 10 – 22 | 10 | Libellés de la barre de navigation |
+| Texte normal | `textSize` | 8 – 96 | 16 | Corps de texte, paragraphes |
+| Grands titres | `headingSize` | 12 – 96 | 24 | `h1`, `h2`, `h3`–`h6` |
+| Texte secondaire | `secondaryTextSize` | 8 – 72 | 12 | Sous-titres, métadonnées, indications |
+| Horaires | `scheduleTextSize` | 8 – 96 | 14 | Prochains passages (`[data-ui-role="schedule"]`) |
+| Noms d’arrêts | `stopTextSize` | 8 – 96 | 16 | Arrêts (`[data-ui-role="stop"]`) |
+| Destinations & lignes | `destinationTextSize` | 8 – 96 | 15 | Destinations / libellés de lignes (`[data-ui-role="destination"]`) |
+| Boutons | `buttonTextSize` | 8 – 96 | 16 | Boutons d’action |
+| Liens | `linkSize` | 8 – 96 | 16 | Liens textuels |
+| Champs de saisie | `fieldTextSize` | 8 – 96 | 16 | `input`, `select`, `textarea` |
+| Navigation basse | `navigationTextSize` | 8 – 48 | 10 | Libellés de la barre de navigation |
+
+## Réponse conversationnelle après exécution d’outils
+
+Lorsqu’une demande déclenche des actions locales (`set_theme`, `set_high_contrast`,
+`set_theme_colors`, `set_interface_style`, etc.) :
+
+1. L’appareil exécute immédiatement les réglages et affiche une confirmation locale.
+2. Si une conversation est active (`contextId`), le frontend renvoie automatiquement les
+   résultats réels (`actionResults`, avec `message: null`) en streaming SSE vers `POST /api/luma`.
+3. Gemini reçoit les étapes `function_result` et diffuse une réponse naturelle en français
+   (en mentionnant les éventuels ajustements de contraste ou échecs). En cas d’indisponibilité
+   du 2ᵉ tour, la confirmation locale reste affichée et les résultats restent en attente pour
+   le message suivant.
 
 Les rôles métier (`scheduleTextSize`, `stopTextSize`, `destinationTextSize`) s’appuient sur
 des attributs `data-ui-role` dans `home.vue`, `arret.vue`, `arretFromLigne.vue`, `proches.vue`

@@ -1047,3 +1047,25 @@ test('Luma : diffusion SSE des réponses, erreur en cours de flux et reprise', a
   expect(calls[0].accept).toContain('text/event-stream')
   expect(calls).toHaveLength(2)
 })
+
+test('Luma : ergonomie sur très petit écran (320 px), accueil compact et barre de saisie accessible', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.route('**/api/luma', (route) => route.fulfill({
+    json: { reply: 'Réponse concise sur mobile.', contextId: lumaContext(1) },
+  }))
+  await page.goto('/profil/accessibilite-ia')
+  await expect(page.getByRole('heading', { name: 'Bonjour, je suis Luma !' })).toBeVisible()
+  await expect(page.getByText('Confidentialité et mémoire temporaire (30 min)')).toBeVisible()
+  const input = page.getByLabel('Votre message')
+  const send = page.getByRole('button', { name: 'Envoyer' })
+  await expect(input).toBeInViewport()
+  await expect(send).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+
+  await input.fill('Bonjour Luma')
+  await send.click()
+  await expect(page.getByRole('log')).toContainText('Réponse concise sur mobile.')
+  await expect(page.getByRole('heading', { name: 'Bonjour, je suis Luma !' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Nouvelle conversation' })).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+})

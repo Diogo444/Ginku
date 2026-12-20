@@ -37,3 +37,30 @@ via **Server-Sent Events** tout en conservant une rétrocompatibilité JSON :
   `aria-busy="true"` afin d’éviter des annonces partielles répétées au lecteur d’écran ;
   en cas d’erreur en cours de flux, le texte partiel est effacé et l’erreur est annoncée via
   `role="alert"` avec le bouton « Réessayer ».
+
+## Interface mobile et petits écrans
+
+L’écran [accessibilite-ia.vue](../front/src/views/accessibilite-ia.vue) est organisé pour
+rester lisible et utilisable d’une main sur smartphone et très petits écrans (dès `320 px`
+de large ou hauteur réduite avec clavier virtuel ouvert) :
+
+- **En-tête collant (`sticky top-0`)** : garde en permanence le bouton « Retour à mon profil »,
+  le titre de la page et, dès qu’une conversation est ouverte, l’action « Nouvelle conversation »
+  sans avoir à remonter en haut du fil. Le retour à la ligne souple (`flex-wrap`) évite tout
+  débordement horizontal même lorsque la taille des titres ou des boutons est agrandie.
+- **Accueil compact et confidentialité repliable** : avant le premier message, la carte
+  d’accueil présente Luma brièvement et place les détails de confidentialité et de mémoire
+  temporaire (30 minutes) dans un bloc `<details>` accessible. Dès le premier échange, la
+  carte d’accueil s’efface pour laisser toute la hauteur au fil de discussion.
+- **Fil de discussion lisible** : bulles proportionnées pour petit écran, identification claire
+  de Luma avec indication textuelle « Rédaction en cours… » pendant le streaming (ne reposant
+  ni sur la couleur ni sur une animation), défilement automatique vers le dernier échange en
+  respectant `prefers-reduced-motion`, et regroupement des widgets de réglage dans une section
+  dédiée « Réglages associés ».
+- **Barre de saisie épinglée au-dessus de la navigation basse** : le dock de saisie reste
+  accessible en bas de la zone visible en suivant dynamiquement `--bottom-nav-base-height` et
+  `env(safe-area-inset-bottom)` (y compris lorsque les icônes ou le texte de la barre de
+  navigation sont agrandis). Le champ conserve une taille minimale de `16 px` (`text-base`)
+  pour éviter le zoom automatique mobile, des zones tactiles d’au moins `44 px` et une
+  compatibilité complète avec le thème sombre, le thème personnalisé et le contraste élevé.
+

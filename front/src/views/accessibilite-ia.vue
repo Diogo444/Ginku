@@ -44,8 +44,12 @@ const conversationStatus = ref('')
 let contextId = null
 let actionResults = []
 const input = useTemplateRef('question')
-
 const form = useTemplateRef('composer')
+const logEnd = useTemplateRef('logEnd')
+
+function preferredScrollBehavior() {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+}
 
 // Le clavier peut réduire uniquement la zone visible, sans redimensionner la page.
 function keepComposerVisible() {
@@ -58,6 +62,10 @@ function keepComposerVisible() {
   if (bounds.bottom + 8 > Math.min(bottom, navTop ?? bottom) || bounds.top < (viewport?.offsetTop ?? 0)) {
     composer.scrollIntoView({ block: 'center', behavior: 'instant' })
   }
+}
+
+function scrollLatestIntoView() {
+  logEnd.value?.scrollIntoView({ block: 'end', behavior: preferredScrollBehavior() })
 }
 
 onMounted(() => {
@@ -91,6 +99,7 @@ async function requestAnswer(exchange) {
   exchange.error = ''
   input.value?.focus({ preventScroll: true })
   await nextTick()
+  scrollLatestIntoView()
   keepComposerVisible()
 
   try {
@@ -133,6 +142,7 @@ async function requestAnswer(exchange) {
     pending.value = false
   }
   await nextTick()
+  scrollLatestIntoView()
   keepComposerVisible()
 }
 
@@ -156,80 +166,111 @@ async function resetConversation() {
 </script>
 
 <template>
-  <div class="w-full">
-    <header class="flex items-center gap-2 px-4 sm:px-6 pt-4 pb-3 border-b border-gray-200 dark:border-gray-800">
-      <router-link to="/profil" aria-label="Retour à mon profil" class="grid place-items-center size-11 rounded-full">
+  <div class="w-full flex flex-col flex-1 min-h-0">
+    <header class="sticky top-0 z-40 flex flex-wrap items-center gap-2 px-3 sm:px-6 py-2.5 sm:py-3 bg-background-light/95 dark:bg-background-dark/95 backdrop-blur-md border-b border-gray-200 dark:border-gray-800">
+      <router-link to="/profil" aria-label="Retour à mon profil" class="grid place-items-center shrink-0 size-11 rounded-full hover:bg-primary/10">
         <span class="material-icons-round" aria-hidden="true">arrow_back</span>
       </router-link>
-      <h1 class="text-xl sm:text-2xl font-semibold">Luma · Accessibilité IA (Béta)</h1>
+      <h1 class="flex-1 min-w-[10rem] text-lg sm:text-2xl font-semibold leading-tight">Luma · Accessibilité IA (Béta)</h1>
+      <button v-if="exchanges.length" type="button" :disabled="pending"
+        class="shrink-0 min-h-11 rounded-xl border border-gray-500 px-3 text-xs sm:text-sm font-semibold disabled:cursor-wait disabled:opacity-50"
+        @click="resetConversation">
+        Nouvelle conversation
+      </button>
     </header>
 
-    <div class="w-full max-w-2xl mx-auto px-4 sm:px-6 py-5 flex flex-col gap-5 flex-1">
-      <div class="rounded-2xl rounded-tl-sm bg-surface-light dark:bg-surface-dark shadow-soft p-5">
-        <h2 class="flex items-center gap-2 font-semibold">
-          <span class="material-icons-round text-primary" aria-hidden="true">forum</span>
+    <div class="w-full max-w-2xl mx-auto px-3 sm:px-6 pt-4 pb-6 flex flex-col gap-4 flex-1">
+      <section v-if="!exchanges.length" aria-labelledby="luma-welcome-title"
+        class="rounded-2xl bg-surface-light dark:bg-surface-dark border border-gray-100 dark:border-gray-800 shadow-soft p-4 sm:p-5 space-y-3">
+        <h2 id="luma-welcome-title" class="flex items-center gap-2 text-base sm:text-lg font-semibold">
+          <span class="material-icons-round text-primary shrink-0" aria-hidden="true">forum</span>
           Bonjour, je suis Luma !
         </h2>
-        <p class="mt-2">Je vous aide à utiliser Ginku au clavier, avec un lecteur d’écran ou en adaptant le thème, les couleurs, la lisibilité et la présentation.</p>
-        <p class="mt-2 text-sm text-gray-600 dark:text-gray-300">Luma se souvient de vos échanges récents. Vos messages et les résultats des réglages sont envoyés à Google Gemini. La mémoire est temporaire (jusqu’à 30 minutes depuis la dernière réponse) et l’historique affiché disparaît quand vous quittez cette page. Évitez les informations personnelles.</p>
-        <button v-if="exchanges.length" type="button" :disabled="pending"
-          class="mt-3 min-h-11 rounded-xl border border-gray-500 px-4 font-semibold disabled:cursor-wait disabled:opacity-50"
-          @click="resetConversation">
-          Nouvelle conversation
-        </button>
-      </div>
+        <p class="text-sm sm:text-base leading-relaxed">
+          Je vous aide à utiliser Ginku au clavier, avec un lecteur d’écran ou en adaptant le thème, les couleurs, la lisibilité et la présentation.
+        </p>
+        <details class="rounded-xl border border-gray-200 dark:border-gray-700 px-3 py-2 text-xs sm:text-sm text-gray-600 dark:text-gray-300">
+          <summary class="min-h-11 flex items-center cursor-pointer font-medium text-gray-800 dark:text-gray-200">
+            Confidentialité et mémoire temporaire (30 min)
+          </summary>
+          <p class="pb-2 leading-relaxed">
+            Luma se souvient de vos échanges récents. Vos messages et les résultats des réglages sont envoyés à Google Gemini. La mémoire est temporaire (jusqu’à 30 minutes depuis la dernière réponse) et l’historique affiché disparaît quand vous quittez cette page. Évitez les informations personnelles.
+          </p>
+        </details>
+      </section>
+
       <p role="status" class="sr-only">{{ conversationStatus }}</p>
 
-      <div role="log" aria-label="Conversation" class="space-y-5">
-        <div v-for="(exchange, index) in exchanges" :key="index" class="space-y-3">
-          <p class="ml-auto w-fit max-w-[90%] wrap-anywhere rounded-2xl rounded-br-sm bg-primary text-white px-4 py-3">
+      <div role="log" aria-label="Conversation" class="space-y-4">
+        <div v-for="(exchange, index) in exchanges" :key="index" class="space-y-2.5">
+          <p class="ml-auto w-fit max-w-[85%] sm:max-w-[80%] wrap-anywhere rounded-2xl rounded-br-sm bg-primary text-white px-3.5 py-2.5 sm:px-4 sm:py-3 text-sm sm:text-base leading-relaxed">
             <span class="sr-only">Vous : </span>{{ exchange.question }}
           </p>
-          <div :aria-busy="exchange.streaming" class="max-w-[95%] rounded-2xl rounded-bl-sm bg-surface-light dark:bg-surface-dark shadow-soft px-4 py-3">
-            <p v-if="exchange.answer" class="whitespace-pre-wrap wrap-anywhere"><span class="sr-only">Luma : </span>{{ exchange.answer }}</p>
+          <div :aria-busy="exchange.streaming"
+            class="max-w-[92%] sm:max-w-[88%] rounded-2xl rounded-bl-sm bg-surface-light dark:bg-surface-dark border border-gray-100 dark:border-gray-800 shadow-soft px-3.5 py-2.5 sm:px-4 sm:py-3 text-sm sm:text-base leading-relaxed">
+            <p class="mb-1 text-xs font-semibold text-gray-600 dark:text-gray-300" aria-hidden="true">
+              Luma<span v-if="exchange.streaming && exchange.answer"> · Rédaction en cours…</span>
+            </p>
+            <p v-if="exchange.answer" class="whitespace-pre-wrap wrap-anywhere">
+              <span class="sr-only">Luma : </span>{{ exchange.answer }}
+            </p>
             <template v-else-if="exchange.error">
               <p role="alert">{{ exchange.error }}</p>
               <button v-if="index === exchanges.length - 1 && !contextExpired" type="button"
-                class="mt-2 min-h-11 rounded-xl border border-gray-500 px-4 font-semibold"
+                class="mt-2.5 min-h-11 rounded-xl border border-gray-500 px-4 text-sm font-semibold"
                 @click="requestAnswer(exchange)">
                 Réessayer
               </button>
             </template>
-            <p v-else>Luma prépare sa réponse…</p>
+            <p v-else class="text-gray-600 dark:text-gray-300">Luma prépare sa réponse…</p>
           </div>
-          <template v-if="index === exchanges.length - 1">
+          <section v-if="index === exchanges.length - 1 && exchange.settings.length"
+            aria-label="Réglages associés" class="space-y-2.5 pt-1">
             <ContrastSetting v-if="exchange.settings.includes('contrast')" />
             <ThemeSetting v-if="exchange.settings.includes('theme')" />
             <ColorSetting v-if="exchange.settings.includes('colors')" />
             <InterfaceSetting v-if="exchange.settings.includes('style')" />
-          </template>
+          </section>
         </div>
+        <div ref="logEnd" aria-hidden="true" />
       </div>
+    </div>
 
-      <div class="mt-auto flex flex-wrap gap-2">
-        <button v-for="topic in topics" :key="topic.question" type="button"
-          :disabled="pending || contextExpired" class="min-h-11 rounded-full border border-gray-500 disabled:cursor-not-allowed px-4 py-2 text-sm font-medium hover:bg-primary/10"
-          @click="send(topic.question)">
-          {{ topic.question }}
-        </button>
-      </div>
-      <form ref="composer" @focusin="keepComposerVisible" @submit.prevent="submit">
-        <label for="question" class="block mb-2 text-sm font-semibold">Votre message</label>
-        <div class="flex gap-2">
-          <input id="question" ref="question" v-model="draft" maxlength="1000" autocomplete="off" enterkeyhint="send"
-            placeholder="Posez une question…"
-            class="flex-1 min-w-0 rounded-xl bg-surface-light dark:bg-surface-dark border border-gray-500 px-3 py-3" />
-          <button type="submit" :disabled="pending || contextExpired || !draft.trim()"
-            class="shrink-0 min-h-12 rounded-xl bg-primary px-4 font-semibold text-white cursor-pointer disabled:bg-gray-600 disabled:cursor-not-allowed">
-            Envoyer
+    <div class="luma-dock sticky z-30 mt-auto border-t border-gray-200 dark:border-gray-800 bg-background-light/95 dark:bg-background-dark/95 backdrop-blur-md">
+      <div class="w-full max-w-2xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3 space-y-2.5">
+        <div class="flex gap-2 overflow-x-auto no-scrollbar py-0.5 sm:flex-wrap" aria-label="Suggestions rapides">
+          <button v-for="topic in topics" :key="topic.question" type="button"
+            :disabled="pending || contextExpired"
+            class="shrink-0 min-h-11 rounded-full border border-gray-500 disabled:cursor-not-allowed px-3.5 py-2 text-xs sm:text-sm font-medium hover:bg-primary/10"
+            @click="send(topic.question)">
+            {{ topic.question }}
           </button>
         </div>
-      </form>
+
+        <form ref="composer" @focusin="keepComposerVisible" @submit.prevent="submit">
+          <label for="question" class="block mb-1 text-xs font-semibold text-gray-700 dark:text-gray-300">Votre message</label>
+          <p v-if="contextExpired" class="mb-2 text-xs text-gray-600 dark:text-gray-300">
+            Mémoire expirée : démarrez une nouvelle conversation en haut de l’écran.
+          </p>
+          <div class="flex flex-wrap sm:flex-nowrap items-stretch gap-2">
+            <input id="question" ref="question" v-model="draft" maxlength="1000" autocomplete="off" enterkeyhint="send"
+              placeholder="Posez une question…"
+              class="flex-1 min-w-[10rem] min-h-11 rounded-xl bg-surface-light dark:bg-surface-dark border border-gray-500 px-3 py-2.5 text-base" />
+            <button type="submit" :disabled="pending || contextExpired || !draft.trim()"
+              class="shrink-0 min-h-11 rounded-xl bg-primary px-4 font-semibold text-white cursor-pointer disabled:bg-gray-600 disabled:cursor-not-allowed">
+              Envoyer
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
+.luma-dock {
+  bottom: calc(var(--bottom-nav-base-height) + env(safe-area-inset-bottom));
+}
 :focus-visible {
   outline: 3px solid currentColor;
   outline-offset: 3px;

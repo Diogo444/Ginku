@@ -32,11 +32,11 @@ export const uiTargets = [
 const styleSchemas = {
   fontSize: { type: 'integer', minimum: 8, maximum: 96 },
   fontWeight: { type: 'integer', enum: [400, 500, 600, 700] },
-  color: { type: 'string', description: 'Couleur du texte au format #RRGGBB.' },
-  backgroundColor: { type: 'string', description: 'Couleur de fond au format #RRGGBB.' },
-  borderWidth: { type: 'integer', minimum: 0, maximum: 16, description: 'Épaisseur du contour en pixels.' },
-  borderStyle: { type: 'string', enum: ['solid', 'dashed', 'dotted', 'double', 'none'], description: 'Style du contour.' },
-  borderColor: { type: 'string', description: 'Couleur du contour au format #RRGGBB.' },
+  color: { type: 'string' },
+  backgroundColor: { type: 'string' },
+  borderWidth: { type: 'integer', minimum: 0, maximum: 16 },
+  borderStyle: { type: 'string', enum: ['solid', 'dashed', 'dotted', 'double', 'none'] },
+  borderColor: { type: 'string' },
   borderRadius: { type: 'integer', minimum: 0, maximum: 72 },
   minHeight: { type: 'integer', minimum: 36, maximum: 140 },
   underline: { type: 'boolean' },
@@ -90,30 +90,18 @@ export const scopedStyleTools = [
   {
     type: 'function',
     name: 'set_scoped_style',
-    description: 'Modifie le style (taille, graisse, couleurs, contour borderWidth/borderStyle/borderColor, arrondi, hauteur, soulignement) d’éléments précis dans une zone/page donnée sans toucher au reste de l’application.',
+    description: 'Surcharge le style (tailles, couleurs #RRGGBB, contours, arrondi, hauteur) d’éléments précis dans une zone.',
     parameters: {
       type: 'object',
       properties: {
         changes: {
           type: 'array',
-          description: 'Liste de 1 à 10 surcharges ciblées.',
           items: {
             type: 'object',
             properties: {
-              scope: {
-                type: 'string',
-                enum: uiScopes,
-                description: 'Zone : header, favorites (accueil favoris), search (recherche), stop (fiche arrêt), nearby (arrêts proches), lines (lignes), traffic (infos trafic), vehicle, profile, luma, navigation (barre basse), footer.',
-              },
-              target: {
-                type: 'string',
-                enum: uiTargets,
-                description: 'Élément dans la zone : heading (titres), text, secondaryText, stop (noms d’arrêts), destination (destinations/lignes), schedule (horaires), button, link, input, icon, card.',
-              },
-              style: {
-                type: 'object',
-                properties: styleSchemas,
-              },
+              scope: { type: 'string', enum: uiScopes },
+              target: { type: 'string', enum: uiTargets },
+              style: { type: 'object', properties: styleSchemas },
             },
             required: ['scope', 'target', 'style'],
           },
@@ -125,12 +113,12 @@ export const scopedStyleTools = [
   {
     type: 'function',
     name: 'reset_scoped_style',
-    description: 'Rétablit les réglages d’origine pour un élément ciblé, une zone entière, ou toutes les surcharges locales.',
+    description: 'Rétablit les surcharges d’un élément, d’une zone, ou de tout l’affichage.',
     parameters: {
       type: 'object',
       properties: {
-        scope: { type: 'string', enum: uiScopes, description: 'Optionnel : zone à réinitialiser.' },
-        target: { type: 'string', enum: uiTargets, description: 'Optionnel (avec scope) : élément précis à réinitialiser.' },
+        scope: { type: 'string', enum: uiScopes },
+        target: { type: 'string', enum: uiTargets },
       },
     },
   },

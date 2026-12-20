@@ -238,7 +238,7 @@ async function resetConversation() {
 
     <div class="luma-dock sticky z-30 mt-auto border-t border-gray-200 dark:border-gray-800 bg-background-light/95 dark:bg-background-dark/95 backdrop-blur-md">
       <div class="w-full max-w-2xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3 space-y-2.5">
-        <div class="flex gap-2 overflow-x-auto no-scrollbar py-0.5 sm:flex-wrap" aria-label="Suggestions rapides">
+        <div v-if="!exchanges.length" class="flex gap-2 overflow-x-auto no-scrollbar py-0.5 sm:flex-wrap" aria-label="Suggestions rapides">
           <button v-for="topic in topics" :key="topic.question" type="button"
             :disabled="pending || contextExpired"
             class="shrink-0 min-h-11 rounded-full border border-gray-500 disabled:cursor-not-allowed px-3.5 py-2 text-xs sm:text-sm font-medium hover:bg-primary/10"

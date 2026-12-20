@@ -63,4 +63,10 @@ de large ou hauteur réduite avec clavier virtuel ouvert) :
   navigation sont agrandis). Le champ conserve une taille minimale de `16 px` (`text-base`)
   pour éviter le zoom automatique mobile, des zones tactiles d’au moins `44 px` et une
   compatibilité complète avec le thème sombre, le thème personnalisé et le contraste élevé.
+- **Suggestions rapides masquées dès le premier message** : les boutons de suggestions
+  thématiques (*Renforcer le contraste*, *Changer de thème*, *Personnaliser les couleurs*,
+  *Personnaliser la présentation*) ne s’affichent que tant qu’aucun message n’a été envoyé
+  (`!exchanges.length`). Dès le premier envoi, ils sont retirés pour libérer la hauteur utile
+  du fil de discussion et déplacer le focus dans le champ de saisie ; ils réapparaissent lors
+  du clic sur « Nouvelle conversation ».
 

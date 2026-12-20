@@ -1062,6 +1062,9 @@ test('Luma : ergonomie sur très petit écran (320 px), accueil compact et barre
   const send = page.getByRole('button', { name: 'Envoyer' })
   await expect(input).toBeInViewport()
   await expect(send).toBeInViewport()
+  const [inputBox, sendBox] = await Promise.all([input.boundingBox(), send.boundingBox()])
+  expect(inputBox.width).toBeGreaterThan(220)
+  expect(sendBox.width).toBeLessThanOrEqual(48)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
 
   await input.fill('Bonjour Luma')

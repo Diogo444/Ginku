@@ -248,17 +248,18 @@ async function resetConversation() {
         </div>
 
         <form ref="composer" @focusin="keepComposerVisible" @submit.prevent="submit">
-          <label for="question" class="block mb-1 text-xs font-semibold text-gray-700 dark:text-gray-300">Votre message</label>
+          <label for="question" class="block mb-1.5 text-xs font-semibold text-gray-700 dark:text-gray-300">Votre message</label>
           <p v-if="contextExpired" class="mb-2 text-xs text-gray-600 dark:text-gray-300">
             Mémoire expirée : démarrez une nouvelle conversation en haut de l’écran.
           </p>
-          <div class="flex flex-wrap sm:flex-nowrap items-stretch gap-2">
+          <div class="flex items-center gap-2">
             <input id="question" ref="question" v-model="draft" maxlength="1000" autocomplete="off" enterkeyhint="send"
               placeholder="Posez une question…"
-              class="flex-1 min-w-[10rem] min-h-11 rounded-xl bg-surface-light dark:bg-surface-dark border border-gray-500 px-3 py-2.5 text-base" />
-            <button type="submit" :disabled="pending || contextExpired || !draft.trim()"
-              class="shrink-0 min-h-11 rounded-xl bg-primary px-4 font-semibold text-white cursor-pointer disabled:bg-gray-600 disabled:cursor-not-allowed">
-              Envoyer
+              class="flex-1 min-w-0 min-h-11 rounded-full sm:rounded-xl bg-surface-light dark:bg-surface-dark border border-gray-500 px-4 sm:px-3 py-2.5 text-base" />
+            <button type="submit" aria-label="Envoyer" :disabled="pending || contextExpired || !draft.trim()"
+              class="shrink-0 min-w-11 min-h-11 size-11 sm:size-auto sm:px-4 rounded-full sm:rounded-xl bg-primary font-semibold text-white flex items-center justify-center cursor-pointer disabled:bg-gray-600 disabled:cursor-not-allowed">
+              <span class="material-icons-round text-xl sm:hidden" aria-hidden="true">send</span>
+              <span class="hidden sm:inline">Envoyer</span>
             </button>
           </div>
         </form>

@@ -63,6 +63,10 @@ de large ou hauteur réduite avec clavier virtuel ouvert) :
   navigation sont agrandis). Le champ conserve une taille minimale de `16 px` (`text-base`)
   pour éviter le zoom automatique mobile, des zones tactiles d’au moins `44 px` et une
   compatibilité complète avec le thème sombre, le thème personnalisé et le contraste élevé.
+  Sur mobile (`< 640 px`), le bouton d’envoi prend la forme d’une bulle circulaire (`44 × 44 px`,
+  icône `send` avec `aria-label="Envoyer"`) en fin de ligne afin de laisser un maximum de
+  largeur au champ de saisie, tout en retrouvant son libellé textuel *« Envoyer »* à partir de
+  `640 px` (`sm:`).
 - **Suggestions rapides masquées dès le premier message** : les boutons de suggestions
   thématiques (*Renforcer le contraste*, *Changer de thème*, *Personnaliser les couleurs*,
   *Personnaliser la présentation*) ne s’affichent que tant qu’aucun message n’a été envoyé

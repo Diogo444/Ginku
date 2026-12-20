@@ -325,7 +325,7 @@ const formatTempsHoraire = (horaire) => {
       </div>
 
       <!-- Barre de recherche -->
-      <div ref="searchWrapperRef" class="relative mb-2" role="search" @keydown.escape="searchInputRef?.focus(); showDropdown = false">
+      <div ref="searchWrapperRef" data-ui-scope="search" class="relative mb-2" role="search" @keydown.escape="searchInputRef?.focus(); showDropdown = false">
         <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none z-30" aria-hidden="true">
           <span class="material-icons-round text-primary">search</span>
         </div>
@@ -412,9 +412,9 @@ const formatTempsHoraire = (horaire) => {
     <div class="flex-grow px-4 sm:px-6 pb-8 space-y-6 sm:space-y-8 pt-3 sm:pt-4">
       <!-- Section Favoris -->
       <PwaStatus />
-      <section>
+      <section data-ui-scope="favorites">
         <div class="flex flex-wrap gap-2 justify-between items-center mb-3 sm:mb-4">
-          <h2 class="text-base sm:text-lg font-semibold text-gray-900 dark:text-gray-100">Mes Favoris</h2>
+          <h2 data-ui-target="heading" class="text-base sm:text-lg font-semibold text-gray-900 dark:text-gray-100">Mes Favoris</h2>
           <button
             v-if="favorites.length > 1"
             type="button"
@@ -433,6 +433,7 @@ const formatTempsHoraire = (horaire) => {
           <div
             v-for="(fav, index) in favorites"
             :key="fav.id"
+            data-ui-target="card"
             class="bg-surface-light dark:bg-surface-dark rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-soft border border-gray-100 dark:border-gray-800 flex flex-wrap items-center justify-between group relative overflow-hidden"
           >
             <!-- Barre de couleur gauche -->

@@ -2,10 +2,12 @@ import { computed, ref } from 'vue'
 import { Preferences } from '@capacitor/preferences'
 import { defaultPalette, isColorPatch, paletteVariables, resolvePalette, restorePalette } from '@/utils/colorPalette'
 import { defaultStyle, isStylePatch, styleVariables } from '@/utils/interfaceStyle'
+import { buildScopedStylesCss, isScopedChanges, isScopedStylesMap, resolveScopedPatch } from '@/utils/scopedStyle'
 
 const STORAGE_KEY = 'ginku-theme'
 export const CUSTOM_COLORS_KEY = 'ginku-custom-colors'
 export const INTERFACE_STYLE_KEY = 'ginku-interface-style'
+export const SCOPED_STYLES_KEY = 'ginku-scoped-styles'
 let initializationPromise = null
 let persistenceQueue = Promise.resolve()
 let hasSavedTheme = false
@@ -29,6 +31,7 @@ export const customColors = ref(null)
 export const currentColors = computed(() => customColors.value ?? defaultPalette(isDark.value))
 export const customStyle = ref({})
 export const currentStyle = computed(() => ({ ...defaultStyle(), ...customStyle.value }))
+export const scopedStyles = ref({})
 
 // Applique le thème au DOM
 const applyTheme = (dark) => {
@@ -59,6 +62,25 @@ function applyInterfaceStyle(style) {
   if (Object.keys(style).length) root.dataset.interfaceStyle = Object.keys(style).join(' ')
   else delete root.dataset.interfaceStyle
   root.toggleAttribute('data-underline-links', style.underlineLinks === true)
+}
+
+function applyScopedStyles(scopes) {
+  scopedStyles.value = scopes
+  if (typeof document === 'undefined') return
+  const root = document.documentElement
+  const css = buildScopedStylesCss(scopes)
+  root.toggleAttribute('data-scoped-style', Boolean(css))
+  let styleEl = document.getElementById('ginku-scoped-styles')
+  if (!css) {
+    styleEl?.remove()
+    return
+  }
+  if (!styleEl) {
+    styleEl = document.createElement('style')
+    styleEl.id = 'ginku-scoped-styles'
+    document.head.appendChild(styleEl)
+  }
+  styleEl.textContent = css
 }
 
 const persistTheme = (write) => {
@@ -93,6 +115,18 @@ async function loadInterfaceStyle() {
     }
   } catch (error) {
     console.warn('Erreur lors du chargement des réglages d’interface:', error)
+  }
+}
+
+async function loadScopedStyles() {
+  try {
+    const { value } = await Preferences.get({ key: SCOPED_STYLES_KEY })
+    if (value) {
+      const scopes = JSON.parse(value)
+      if (isScopedStylesMap(scopes)) applyScopedStyles(scopes)
+    }
+  } catch (error) {
+    console.warn('Erreur lors du chargement des surcharges locales:', error)
   }
 }
 const loadLegacyTheme = () => {
@@ -146,7 +180,7 @@ export const initializeTheme = () => {
       isDark.value = (legacyTheme || getSystemPreference()) === 'dark'
       applyTheme(isDark.value)
     } finally {
-      await Promise.all([loadCustomColors(), loadInterfaceStyle()])
+      await Promise.all([loadCustomColors(), loadInterfaceStyle(), loadScopedStyles()])
     }
   })()
 
@@ -191,6 +225,40 @@ export async function setInterfaceStyle(patch) {
 export async function resetInterfaceStyle() {
   applyInterfaceStyle({})
   return persistTheme(() => Preferences.remove({ key: INTERFACE_STYLE_KEY }))
+}
+
+export async function setScopedStyles(changes) {
+  if (!isScopedChanges(changes)) throw new Error('Choisissez des réglages ciblés valides.')
+  const next = JSON.parse(JSON.stringify(scopedStyles.value))
+  const adjustments = []
+  const fallbackBg = currentColors.value.surface
+  for (const { scope, target, style } of changes) {
+    next[scope] ??= {}
+    const { style: resolved, adjusted } = resolveScopedPatch(next[scope][target], style, fallbackBg)
+    next[scope][target] = resolved
+    if (adjusted.length) adjustments.push({ scope, target, color: resolved.color })
+  }
+  applyScopedStyles(next)
+  const saved = await persistTheme(() => Preferences.set({ key: SCOPED_STYLES_KEY, value: JSON.stringify(next) }))
+  return { saved, scopes: next, adjustments }
+}
+
+export async function resetScopedStyles(scope, target) {
+  let next = {}
+  if (scope) {
+    next = JSON.parse(JSON.stringify(scopedStyles.value))
+    if (target && next[scope]) {
+      delete next[scope][target]
+      if (!Object.keys(next[scope]).length) delete next[scope]
+    } else {
+      delete next[scope]
+    }
+  }
+  applyScopedStyles(next)
+  const saved = Object.keys(next).length
+    ? await persistTheme(() => Preferences.set({ key: SCOPED_STYLES_KEY, value: JSON.stringify(next) }))
+    : await persistTheme(() => Preferences.remove({ key: SCOPED_STYLES_KEY }))
+  return { saved, scopes: next }
 }
 
 // Applique immédiatement la préférence système pendant le chargement natif.

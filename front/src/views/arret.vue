@@ -248,9 +248,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="flex flex-col min-h-full w-full">
+  <div data-ui-scope="stop" class="flex flex-col min-h-full w-full">
     <!-- Header sticky -->
-    <header class="sticky top-0 z-50 bg-background-light/95 dark:bg-background-dark/95 backdrop-blur-md px-4 sm:px-6 pt-4 sm:pt-6 pb-3 sm:pb-4 border-b border-gray-200 dark:border-gray-800 transition-colors duration-300">
+    <header data-ui-scope="header" class="sticky top-0 z-50 bg-background-light/95 dark:bg-background-dark/95 backdrop-blur-md px-4 sm:px-6 pt-4 sm:pt-6 pb-3 sm:pb-4 border-b border-gray-200 dark:border-gray-800 transition-colors duration-300">
       <!-- Navigation -->
       <div class="flex items-center gap-3 sm:gap-4 mb-2">
         <BackButton />
@@ -287,6 +287,7 @@ onBeforeUnmount(() => {
         <div 
           v-for="groupe in groupedHoraires" 
           :key="`${groupe.idLigne}_${groupe.destination}_${groupe.precisionDestination || ''}_${groupe.sensAller ? '1' : '0'}`"
+          data-ui-target="card"
           class="bg-surface-light dark:bg-surface-dark rounded-xl sm:rounded-2xl shadow-soft dark:shadow-none border border-gray-100 dark:border-gray-800 overflow-hidden p-3 sm:p-4"
         >
           <!-- En-tête: Ligne + Destination + Favori -->

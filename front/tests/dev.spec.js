@@ -963,9 +963,14 @@ test('Profil : personnalisation manuelle, priorité du contraste élevé et reto
 
 test('Luma : texte noir sur un thème sombre produit des surfaces claires distinctes', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
-  await page.route('**/api/luma', (route) => route.fulfill({ json: {
-    reply: 'Couleurs.', contextId: lumaContext(1), actions: [{ name: 'set_theme_colors', colors: { text: '#000000' } }],
-  } }))
+  await page.route('**/api/luma', (route) => {
+    if (route.request().postDataJSON().message === null) {
+      return route.fulfill({ status: 503, json: { error: 'Repli local' } })
+    }
+    return route.fulfill({ json: {
+      reply: 'Couleurs.', contextId: lumaContext(1), actions: [{ name: 'set_theme_colors', colors: { text: '#000000' } }],
+    } })
+  })
   await page.goto('/profil/accessibilite-ia')
   await page.getByLabel('Votre message').fill('Mets le texte en noir.')
   await page.getByLabel('Votre message').press('Enter')
@@ -1149,4 +1154,36 @@ test('Luma : tailles de texte indépendantes pour horaires, arrêts, destination
   await expect(page.getByRole('heading', { name: 'Gare Viotte' })).toHaveCSS('font-size', '22px')
   await expect(page.locator('[data-ui-role="destination"]').first()).toHaveCSS('font-size', '20px')
   await expect(page.locator('[data-ui-role="schedule"]').first()).toHaveCSS('font-size', '48px')
+})
+
+test('Luma : surcharge hiérarchique ciblée sur les favoris sans modifier les autres pages', async ({ page, context }) => {
+  await mockApi(context)
+  await page.route('**/api/luma', (route) => {
+    const body = route.request().postDataJSON()
+    if (body.message === null) {
+      return route.fulfill({ json: { reply: 'C’est fait pour les favoris !', contextId: lumaContext(2) } })
+    }
+    return route.fulfill({
+      json: {
+        reply: 'Réglages appliqués.',
+        contextId: lumaContext(1),
+        actions: [{
+          name: 'set_scoped_style',
+          changes: [{ scope: 'favorites', target: 'heading', style: { fontSize: 13 } }],
+        }],
+      },
+    })
+  })
+  await page.goto('/profil/accessibilite-ia')
+  await page.getByLabel('Votre message').fill('Réduis le titre Mes Favoris à 13 px.')
+  await page.getByLabel('Votre message').press('Enter')
+  await expect(page.getByRole('log')).toContainText('C’est fait pour les favoris !')
+
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Mes Favoris' })).toHaveCSS('font-size', '13px')
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Mes Favoris' })).toHaveCSS('font-size', '13px')
+
+  await page.goto('/profil')
+  await expect(page.getByRole('heading', { name: 'Mon profil' })).not.toHaveCSS('font-size', '13px')
 })

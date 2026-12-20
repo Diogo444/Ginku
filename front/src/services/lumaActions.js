@@ -1,25 +1,33 @@
-import { currentColors, resetCustomColors, setCustomColors, setTheme, setInterfaceStyle, resetInterfaceStyle } from '@/stores/theme'
+import { currentColors, resetCustomColors, setCustomColors, setTheme, setInterfaceStyle, resetInterfaceStyle, setScopedStyles, resetScopedStyles } from '@/stores/theme'
 import { isHighContrast, setHighContrast } from '@/stores/accessibility'
 import { colorLabels, isColorPatch } from '@/utils/colorPalette'
 import { isStylePatch, styleFields } from '@/utils/interfaceStyle'
+import { isScopedChanges, isScopedReset, uiScopeLabels, uiTargetLabels } from '@/utils/scopedStyle'
 
 const isValidAction = (action) => {
   if (!action || typeof action !== 'object' || Array.isArray(action)) return false
   if (['reset_theme_colors', 'reset_interface_style'].includes(action.name)) return Object.keys(action).length === 1
+  if (action.name === 'reset_scoped_style') {
+    const rest = { ...action }
+    delete rest.name
+    return isScopedReset(rest)
+  }
   if (Object.keys(action).length !== 2) return false
   if (action.name === 'set_theme') return ['light', 'dark'].includes(action.theme)
   if (action.name === 'set_high_contrast') return typeof action.enabled === 'boolean'
   if (action.name === 'set_theme_colors') return isColorPatch(action.colors)
   if (action.name === 'set_interface_style') return isStylePatch(action.style)
+  if (action.name === 'set_scoped_style') return isScopedChanges(action.changes)
   return false
 }
 
 /** Le contrat HTTP est vérifié avant toute écriture dans les préférences locales. */
 function validateLumaActions(actions) {
-  if (!Array.isArray(actions) || actions.length > 4 || !actions.every(isValidAction)) return false
+  if (!Array.isArray(actions) || actions.length > 6 || !actions.every(isValidAction)) return false
   const names = new Set(actions.map(({ name }) => name))
   return names.size === actions.length && !(names.has('set_theme_colors') && names.has('reset_theme_colors')) &&
-    !(names.has('set_interface_style') && names.has('reset_interface_style'))
+    !(names.has('set_interface_style') && names.has('reset_interface_style')) &&
+    !(names.has('set_scoped_style') && names.has('reset_scoped_style'))
 }
 
 export async function executeLumaActions(actions) {
@@ -27,7 +35,7 @@ export async function executeLumaActions(actions) {
   const results = new Map()
   // Le choix du thème et du contraste précède une éventuelle personnalisation.
   // Les résultats sont ensuite remis dans l'ordre des appels Gemini.
-  const ordered = ['set_theme', 'set_high_contrast', 'set_theme_colors', 'reset_theme_colors', 'set_interface_style', 'reset_interface_style']
+  const ordered = ['set_theme', 'set_high_contrast', 'set_theme_colors', 'reset_theme_colors', 'set_interface_style', 'reset_interface_style', 'set_scoped_style', 'reset_scoped_style']
   for (const name of ordered) {
     const action = actions.find((candidate) => candidate.name === name)
     if (!action) continue
@@ -73,6 +81,17 @@ export async function executeLumaActions(actions) {
         name, status: saved ? 'saved' : 'unsaved',
         colors: changedColors, visible, message: messages.join('\n'),
       })
+    } else if (['set_scoped_style', 'reset_scoped_style'].includes(name)) {
+      const reset = name === 'reset_scoped_style'
+      const { saved, scopes } = reset
+        ? await resetScopedStyles(action.scope, action.target)
+        : await setScopedStyles(action.changes)
+      const message = reset
+        ? (action.scope
+          ? `Les réglages de la zone ${uiScopeLabels[action.scope]}${action.target ? ` (${uiTargetLabels[action.target]})` : ''} sont rétablis.`
+          : 'Toutes les surcharges locales sont rétablies.')
+        : 'Réglages ciblés appliqués : ' + action.changes.map(({ scope, target }) => `${uiTargetLabels[target]} (${uiScopeLabels[scope]})`).join(', ') + '.'
+      results.set(name, { name, status: saved ? 'saved' : 'unsaved', scopes, message: message + (saved ? '' : '\nLa sauvegarde a échoué.') })
     } else {
       const reset = name === 'reset_interface_style'
       const saved = reset ? await resetInterfaceStyle() : await setInterfaceStyle(action.style)

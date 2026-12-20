@@ -830,6 +830,8 @@ onBeforeUnmount(() => {
         <article
           v-for="stop in nearbyStops"
           :key="stop.mergeKey"
+          data-ui-scope="nearby"
+          data-ui-target="card"
           class="overflow-hidden rounded-2xl border border-gray-100 bg-surface-light shadow-soft transition-colors dark:border-gray-800 dark:bg-surface-dark dark:shadow-none"
         >
           <div class="border-b border-gray-100 px-4 py-3 dark:border-gray-800 sm:px-5">

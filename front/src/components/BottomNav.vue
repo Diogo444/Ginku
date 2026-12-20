@@ -19,7 +19,7 @@ const isActive = (item) => {
 </script>
 
 <template>
-  <nav class="bottom-nav fixed inset-x-0 bottom-0 bg-surface-light dark:bg-surface-dark border-t border-gray-200 dark:border-gray-800 z-[90] shadow-[0_-5px_15px_rgba(0,0,0,0.02)]" aria-label="Navigation principale">
+  <nav data-ui-scope="navigation" class="bottom-nav fixed inset-x-0 bottom-0 bg-surface-light dark:bg-surface-dark border-t border-gray-200 dark:border-gray-800 z-[90] shadow-[0_-5px_15px_rgba(0,0,0,0.02)]" aria-label="Navigation principale">
     <router-link
       v-for="item in navItems"
       :key="item.name"

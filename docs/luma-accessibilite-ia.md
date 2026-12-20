@@ -75,6 +75,26 @@ Lorsqu’une demande déclenche des actions locales (`set_theme`, `set_high_cont
    du 2ᵉ tour, la confirmation locale reste affichée et les résultats restent en attente pour
    le message suivant.
 
+## Personnalisation hiérarchique (`zone` → `élément` → `style`)
+
+Pour éviter de multiplier les paramètres plats tout en permettant de personnaliser chaque
+élément de l’interface, Ginku organise l’apparence en **deux niveaux** :
+
+1. **Réglages globaux** (`set_theme`, `set_high_contrast`, `set_theme_colors`, `set_interface_style`) :
+   définissent la base commune à toute l’application.
+2. **Surcharges hiérarchiques** (`set_scoped_style` / `reset_scoped_style`, stockées sous
+   `ginku-scoped-styles` via [scopedStyle.js](../front/src/utils/scopedStyle.js) et validées
+   dans [luma.scopes.js](../backend/modules/luma/luma.scopes.js)) :
+   - **Zones (`scope`)** : `header`, `favorites`, `search`, `stop`, `nearby`, `lines`,
+     `traffic`, `vehicle`, `profile`, `luma`, `navigation`, `footer`.
+   - **Éléments (`target`)** : `heading`, `text`, `secondaryText`, `stop`, `destination`,
+     `schedule`, `button`, `link`, `input`, `icon`, `card`.
+   - **Propriétés** : `fontSize` (8–96 px), `fontWeight`, `color`, `backgroundColor`,
+     `borderColor`, `borderRadius`, `minHeight`, `underline`.
+
+Les couleurs ciblées respectent toujours le contraste et s’effacent automatiquement lorsque le
+mode contraste élevé est actif.
+
 Les rôles métier (`scheduleTextSize`, `stopTextSize`, `destinationTextSize`) s’appuient sur
 des attributs `data-ui-role` dans `home.vue`, `arret.vue`, `arretFromLigne.vue`, `proches.vue`
 et `lignes.vue` et priment sur les règles génériques de boutons ou de liens afin de garder un

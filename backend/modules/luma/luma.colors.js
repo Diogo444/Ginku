@@ -1,6 +1,8 @@
 import { HttpError } from '../../core/http-error.js'
 import { isStylePatch } from './luma.styles.js'
+import { isScopedStylesMap } from './luma.scopes.js'
 
+export { isHexColor }
 const roles = [
   'background', 'surface', 'text', 'surfaceText', 'heading', 'secondaryText',
   'button', 'buttonText', 'secondaryButton', 'secondaryButtonText', 'input', 'inputText', 'placeholder',
@@ -35,12 +37,21 @@ export const colorTools = [
 /** Uniquement des couleurs et états connus ; aucune donnée libre dans les consignes Gemini. */
 export function validateAppearance(appearance) {
   if (appearance === undefined) return null
-  if (!appearance || Object.keys(appearance).length !== (appearance.style === undefined ? 4 : 5) ||
+  const expectedKeys = 4 + (appearance.style !== undefined ? 1 : 0) + (appearance.scopedStyles !== undefined ? 1 : 0)
+  if (!appearance || Object.keys(appearance).length !== expectedKeys ||
     !['light', 'dark'].includes(appearance.theme) || typeof appearance.highContrast !== 'boolean' ||
     typeof appearance.custom !== 'boolean' || !isCompletePalette(appearance.colors) ||
     (appearance.style !== undefined && (!appearance.style || Array.isArray(appearance.style) || typeof appearance.style !== 'object' ||
-    (Object.keys(appearance.style).length && !isStylePatch(appearance.style))))) {
+    (Object.keys(appearance.style).length && !isStylePatch(appearance.style)))) ||
+    (appearance.scopedStyles !== undefined && !isScopedStylesMap(appearance.scopedStyles))) {
     throw new HttpError(400, 'Les informations d’apparence sont invalides.')
   }
-  return { theme: appearance.theme, highContrast: appearance.highContrast, custom: appearance.custom, colors: appearance.colors, ...(appearance.style ? { style: appearance.style } : {}) }
+  return {
+    theme: appearance.theme,
+    highContrast: appearance.highContrast,
+    custom: appearance.custom,
+    colors: appearance.colors,
+    ...(appearance.style ? { style: appearance.style } : {}),
+    ...(appearance.scopedStyles ? { scopedStyles: appearance.scopedStyles } : {}),
+  }
 }

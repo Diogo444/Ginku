@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { HttpError } from '../../core/http-error.js'
 import { isColorPatch } from './luma.colors.js'
 import { isStylePatch } from './luma.styles.js'
+import { isScopedStylesMap } from './luma.scopes.js'
 
 const CONTEXT_TTL = 30 * 60_000
 const MAX_CONTEXTS = 256
@@ -21,12 +22,14 @@ function functionResults(calls, results) {
     const result = results[index]
     const colorAction = ['set_theme_colors', 'reset_theme_colors'].includes(call.name)
     const styleAction = ['set_interface_style', 'reset_interface_style'].includes(call.name)
+    const scopedAction = ['set_scoped_style', 'reset_scoped_style'].includes(call.name)
     const allowed = call.name === 'set_high_contrast' ? ['saved', 'failed'] : ['saved', 'unsaved']
     if (!result || result.name !== call.name || !allowed.includes(result.status) ||
-      Object.keys(result).length !== (colorAction ? 4 : styleAction ? 3 : 2) ||
+      Object.keys(result).length !== (colorAction ? 4 : styleAction || scopedAction ? 3 : 2) ||
       colorAction && (!isColorPatch(result.colors) || typeof result.visible !== 'boolean') ||
       styleAction && (!result.style || typeof result.style !== 'object' || Array.isArray(result.style) ||
-        (call.name === 'set_interface_style' ? !isStylePatch(result.style) : Object.keys(result.style).length !== 0))) {
+        (call.name === 'set_interface_style' ? !isStylePatch(result.style) : Object.keys(result.style).length !== 0)) ||
+      scopedAction && !isScopedStylesMap(result.scopes)) {
       throw new HttpError(400, 'Le résultat du réglage est invalide.')
     }
     return {
@@ -36,11 +39,12 @@ function functionResults(calls, results) {
       result: [{
         type: 'text',
         text: JSON.stringify({
-          ...(!colorAction && !styleAction ? call.arguments : {}),
+          ...(!colorAction && !styleAction && !scopedAction ? call.arguments : {}),
           applied: result.status !== 'failed',
           saved: result.status === 'saved',
           ...(colorAction ? { resolvedColors: result.colors, visible: result.visible } : {}),
           ...(styleAction ? { style: result.style } : {}),
+          ...(scopedAction ? { scopedStyles: result.scopes } : {}),
         }),
       }],
     }

@@ -6,7 +6,7 @@ import ContrastSetting from '@/components/ContrastSetting.vue'
 import ThemeSetting from '@/components/ThemeSetting.vue'
 import ColorSetting from '@/components/ColorSetting.vue'
 import InterfaceSetting from '@/components/InterfaceSetting.vue'
-import { currentColors, customColors, customStyle, isDark } from '@/stores/theme'
+import { currentColors, customColors, customStyle, isDark, scopedStyles } from '@/stores/theme'
 import { isHighContrast } from '@/stores/accessibility'
 
 defineOptions({ name: 'AccessibiliteIAPage' })
@@ -98,6 +98,7 @@ function currentAppearance() {
     custom: customColors.value !== null,
     colors: currentColors.value,
     style: customStyle.value,
+    ...(Object.keys(scopedStyles.value).length ? { scopedStyles: scopedStyles.value } : {}),
   }
 }
 
@@ -133,8 +134,8 @@ async function requestAnswer(exchange) {
     // On avance le contexte seulement après avoir obtenu le résultat des actions.
     // En cas d'erreur, un nouvel essai réutilise le même historique.
     contextId = nextContext
-    const pendingResults = nextContext ? results.map(({ name, status, colors, visible, style }) =>
-      colors ? { name, status, colors, visible } : style ? { name, status, style } : { name, status }) : []
+    const pendingResults = nextContext ? results.map(({ name, status, colors, visible, style, scopes }) =>
+      colors ? { name, status, colors, visible } : style ? { name, status, style } : scopes ? { name, status, scopes } : { name, status }) : []
     actionResults = pendingResults
     exchange.answer = results.length ? results.map(({ message }) => message).join('\n') : reply
 
@@ -200,8 +201,8 @@ async function resetConversation() {
 </script>
 
 <template>
-  <div class="w-full flex flex-col flex-1 min-h-0">
-    <header class="sticky top-0 z-40 flex flex-wrap items-center gap-2 px-3 sm:px-6 py-2.5 sm:py-3 bg-background-light/95 dark:bg-background-dark/95 backdrop-blur-md border-b border-gray-200 dark:border-gray-800">
+  <div data-ui-scope="luma" class="w-full flex flex-col flex-1 min-h-0">
+    <header data-ui-scope="header" class="sticky top-0 z-40 flex flex-wrap items-center gap-2 px-3 sm:px-6 py-2.5 sm:py-3 bg-background-light/95 dark:bg-background-dark/95 backdrop-blur-md border-b border-gray-200 dark:border-gray-800">
       <router-link to="/profil" aria-label="Retour à mon profil" class="grid place-items-center shrink-0 size-11 rounded-full hover:bg-primary/10">
         <span class="material-icons-round" aria-hidden="true">arrow_back</span>
       </router-link>

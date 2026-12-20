@@ -11,10 +11,14 @@ function formatAppearance(appearance) {
   }
   const colors = [...groupedColors].map(([color, roles]) => roles.join('/') + '=' + color).join(' ')
   const style = Object.entries(appearance.style ?? {}).map(([role, value]) => role + '=' + value).join(' ')
+  const scoped = Object.entries(appearance.scopedStyles ?? {}).flatMap(([scope, targets]) =>
+    Object.entries(targets).map(([target, patch]) => `${scope}.${target}=${JSON.stringify(patch)}`),
+  ).join(' ')
   // Les couleurs identiques sont groupées ; l'état courant complet reste disponible
   // pour les demandes relatives, sans répéter les mêmes codes dans chaque champ.
   return `\nÉtat actuel : thème=${appearance.theme}, contraste=${appearance.highContrast}, personnalisé=${appearance.custom}. Couleurs : ${colors}.` +
-    (style ? ' Styles : ' + style + '.' : '')
+    (style ? ' Styles : ' + style + '.' : '') +
+    (scoped ? ' Surcharges : ' + scoped + '.' : '')
 }
 
 const REQUEST_TIMEOUT_MS = 15_000

@@ -84,7 +84,7 @@ onMounted(() => {
         </main>
 
         <!-- Footer attribution -->
-        <footer class="pb-24 px-4 sm:px-6 text-center" role="contentinfo">
+        <footer data-ui-scope="footer" class="pb-24 px-4 sm:px-6 text-center" role="contentinfo">
             <div class="max-w-lg mx-auto py-4 border-t border-gray-200 dark:border-gray-800">
                 <p class="text-[11px] sm:text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
                     Les données de transport affichées proviennent de l'<a href="https://open.ginko.voyage/"

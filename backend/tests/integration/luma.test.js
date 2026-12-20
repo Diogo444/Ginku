@@ -39,7 +39,7 @@ test('Luma isole son contexte et limite les appels valides par minute', async (t
   assert.equal(params.store, false)
   assert.equal(params.generation_config.max_output_tokens, 512)
   assert.equal(params.generation_config.tool_choice, 'auto')
-  assert.deepEqual(params.tools.map(({ name }) => name), ['set_theme', 'set_high_contrast', 'set_theme_colors', 'reset_theme_colors', 'set_interface_style', 'reset_interface_style'])
+  assert.deepEqual(params.tools.map(({ name }) => name), ['set_theme', 'set_high_contrast', 'set_theme_colors', 'reset_theme_colors', 'set_interface_style', 'reset_interface_style', 'set_scoped_style', 'reset_scoped_style'])
   assert.equal(options.timeout_ms, 15_000)
   assert.equal(options.retries.strategy, 'none')
 
@@ -261,6 +261,58 @@ test('Luma combine couleurs et style sans appel supplémentaire et valide les di
   assert.equal((await continuation.json()).reply, 'J’ai mis les horaires à 48 px.')
   const contInput = create.mock.calls.at(-1).arguments[0].input
   assert.equal(contInput.at(-1).type, 'function_result')
+})
+
+test('Luma gère les surcharges hiérarchiques par zone et élément sans toucher au reste', async (t) => {
+  const scopedCall = {
+    type: 'function_call',
+    id: 'scoped-1',
+    name: 'set_scoped_style',
+    arguments: {
+      changes: [{ scope: 'favorites', target: 'heading', style: { fontSize: 14, fontWeight: 500 } }],
+    },
+  }
+  const create = t.mock.fn(async () => ({ status: 'requires_action', steps: [scopedCall] }))
+  const gemini = createGeminiClient({ apiKey: 'fictive', client: { interactions: { create } } })
+  const { request } = await startBackend(t, {}, gemini)
+
+  const res = await post(request, {
+    message: 'Réduis le titre dans les favoris à 14 px.',
+    contextId: null,
+  })
+  assert.equal(res.status, 200)
+  const data = await res.json()
+  assert.deepEqual(data.actions, [{
+    name: 'set_scoped_style',
+    changes: [{ scope: 'favorites', target: 'heading', style: { fontSize: 14, fontWeight: 500 } }],
+  }])
+
+  create.mock.mockImplementationOnce(async () => ({
+    status: 'completed',
+    output_text: 'Titre des favoris réduit à 14 px.',
+    steps: [answer('Titre des favoris réduit à 14 px.')],
+  }))
+  const followUp = await post(request, {
+    message: null,
+    contextId: data.contextId,
+    actionResults: [{ name: 'set_scoped_style', status: 'saved', scopes: { favorites: { heading: { fontSize: 14, fontWeight: 500 } } } }],
+  })
+  assert.equal(followUp.status, 200)
+  assert.equal((await followUp.json()).reply, 'Titre des favoris réduit à 14 px.')
+
+  create.mock.mockImplementationOnce(async () => ({
+    status: 'requires_action',
+    steps: [{ type: 'function_call', id: 'scoped-bad', name: 'set_scoped_style', arguments: { changes: [{ scope: 'inconnu', target: 'heading', style: { fontSize: 14 } }] } }],
+  }))
+  assert.equal((await post(request, { message: 'Invalide' })).status, 502)
+
+  create.mock.mockImplementationOnce(async () => ({
+    status: 'requires_action',
+    steps: [{ type: 'function_call', id: 'scoped-reset', name: 'reset_scoped_style', arguments: { scope: 'favorites', target: 'heading' } }],
+  }))
+  const resetRes = await post(request, { message: 'Réinitialise le titre des favoris.' })
+  assert.equal(resetRes.status, 200)
+  assert.deepEqual((await resetRes.json()).actions, [{ name: 'reset_scoped_style', scope: 'favorites', target: 'heading' }])
 })
 
 test('Luma borne la mémoire à vingt échanges et rejette les contextes expirés', async (t) => {

@@ -120,6 +120,8 @@ const groupedLignes = computed(() => {
                 },
               }"
               class="bg-surface-light dark:bg-surface-dark rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-soft border border-gray-100 dark:border-gray-800 flex items-center justify-between group active:scale-[0.98] transition-transform duration-150 cursor-pointer block"
+              data-ui-scope="lines"
+              data-ui-target="card"
               :aria-label="'Ligne ' + ligne.numLignePublic + ', ' + (ligne.libellePublic || '')"
             >
               <div class="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">

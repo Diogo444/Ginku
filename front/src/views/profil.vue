@@ -17,8 +17,8 @@ const legalLinks = [
 </script>
 
 <template>
-  <div class="flex flex-col min-h-full w-full">
-    <header class="sticky top-0 z-50 bg-background-light/95 dark:bg-background-dark/95 backdrop-blur-md px-4 sm:px-6 pt-4 sm:pt-6 pb-3 border-b border-gray-100 dark:border-gray-800">
+  <div data-ui-scope="profile" class="flex flex-col min-h-full w-full">
+    <header data-ui-scope="header" class="sticky top-0 z-50 bg-background-light/95 dark:bg-background-dark/95 backdrop-blur-md px-4 sm:px-6 pt-4 sm:pt-6 pb-3 border-b border-gray-100 dark:border-gray-800">
       <div class="flex items-center gap-2">
         <BackButton class="min-w-11 min-h-11" />
         <h1 class="text-xl sm:text-2xl font-semibold text-gray-900 dark:text-white">Mon profil</h1>

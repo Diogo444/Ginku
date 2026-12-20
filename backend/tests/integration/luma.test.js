@@ -269,7 +269,7 @@ test('Luma gère les surcharges hiérarchiques par zone et élément sans touche
     id: 'scoped-1',
     name: 'set_scoped_style',
     arguments: {
-      changes: [{ scope: 'favorites', target: 'heading', style: { fontSize: 14, fontWeight: 500 } }],
+      changes: [{ scope: 'favorites', target: 'heading', style: { fontSize: 14, fontWeight: 500, borderWidth: 2, borderStyle: 'dashed', borderColor: '#FF00AA' } }],
     },
   }
   const create = t.mock.fn(async () => ({ status: 'requires_action', steps: [scopedCall] }))
@@ -284,7 +284,7 @@ test('Luma gère les surcharges hiérarchiques par zone et élément sans touche
   const data = await res.json()
   assert.deepEqual(data.actions, [{
     name: 'set_scoped_style',
-    changes: [{ scope: 'favorites', target: 'heading', style: { fontSize: 14, fontWeight: 500 } }],
+    changes: [{ scope: 'favorites', target: 'heading', style: { fontSize: 14, fontWeight: 500, borderWidth: 2, borderStyle: 'dashed', borderColor: '#FF00AA' } }],
   }])
 
   create.mock.mockImplementationOnce(async () => ({

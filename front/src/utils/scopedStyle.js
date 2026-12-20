@@ -35,6 +35,8 @@ const styleBounds = {
   fontWeight: { options: [400, 500, 600, 700], css: 'font-weight' },
   color: { hex: true, css: 'color' },
   backgroundColor: { hex: true, css: 'background-color' },
+  borderWidth: { min: 0, max: 16, unit: 'px', css: 'border-width' },
+  borderStyle: { options: ['solid', 'dashed', 'dotted', 'double', 'none'], css: 'border-style' },
   borderColor: { hex: true, css: 'border-color' },
   borderRadius: { min: 0, max: 72, unit: 'px', css: 'border-radius' },
   minHeight: { min: 36, max: 140, unit: 'px', css: 'min-height' },
@@ -144,6 +146,8 @@ export function buildScopedStylesCss(scopes) {
       if (!selectors.length) continue
       const layoutDecls = []
       const colorDecls = []
+      const hasBorderWidth = Object.hasOwn(style, 'borderWidth')
+      const hasBorderStyle = Object.hasOwn(style, 'borderStyle')
       for (const [prop, value] of Object.entries(style)) {
         if (prop === 'underline') {
           layoutDecls.push(`text-decoration: ${value ? 'underline' : 'none'} !important;`)
@@ -153,6 +157,11 @@ export function buildScopedStylesCss(scopes) {
           const rule = styleBounds[prop]
           layoutDecls.push(`${rule.css}: ${value}${rule.unit ?? ''} !important;`)
         }
+      }
+      if (hasBorderWidth && style.borderWidth > 0 && !hasBorderStyle) {
+        layoutDecls.push('border-style: solid !important;')
+      } else if (hasBorderStyle && style.borderStyle !== 'none' && !hasBorderWidth) {
+        layoutDecls.push('border-width: 2px !important;')
       }
       if (layoutDecls.length) {
         const prefixed = selectors.map((sel) => `html[data-scoped-style] ${sel}`).join(', ')

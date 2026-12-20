@@ -34,7 +34,9 @@ const styleSchemas = {
   fontWeight: { type: 'integer', enum: [400, 500, 600, 700] },
   color: { type: 'string', description: 'Couleur du texte au format #RRGGBB.' },
   backgroundColor: { type: 'string', description: 'Couleur de fond au format #RRGGBB.' },
-  borderColor: { type: 'string', description: 'Couleur de bordure au format #RRGGBB.' },
+  borderWidth: { type: 'integer', minimum: 0, maximum: 16, description: 'Épaisseur du contour en pixels.' },
+  borderStyle: { type: 'string', enum: ['solid', 'dashed', 'dotted', 'double', 'none'], description: 'Style du contour.' },
+  borderColor: { type: 'string', description: 'Couleur du contour au format #RRGGBB.' },
   borderRadius: { type: 'integer', minimum: 0, maximum: 72 },
   minHeight: { type: 'integer', minimum: 36, maximum: 140 },
   underline: { type: 'boolean' },
@@ -88,7 +90,7 @@ export const scopedStyleTools = [
   {
     type: 'function',
     name: 'set_scoped_style',
-    description: 'Modifie le style (taille, graisse, couleurs, arrondi, hauteur, soulignement) d’éléments précis dans une zone/page donnée sans toucher au reste de l’application.',
+    description: 'Modifie le style (taille, graisse, couleurs, contour borderWidth/borderStyle/borderColor, arrondi, hauteur, soulignement) d’éléments précis dans une zone/page donnée sans toucher au reste de l’application.',
     parameters: {
       type: 'object',
       properties: {

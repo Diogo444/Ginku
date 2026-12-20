@@ -216,6 +216,7 @@ async function resetConversation() {
 
     <div class="w-full max-w-2xl mx-auto px-3 sm:px-6 pt-4 pb-6 flex flex-col gap-4 flex-1">
       <section v-if="!exchanges.length" aria-labelledby="luma-welcome-title"
+        data-ui-target="card"
         class="rounded-2xl bg-surface-light dark:bg-surface-dark border border-gray-100 dark:border-gray-800 shadow-soft p-4 sm:p-5 space-y-3">
         <h2 id="luma-welcome-title" class="flex items-center gap-2 text-base sm:text-lg font-semibold">
           <span class="material-icons-round text-primary shrink-0" aria-hidden="true">forum</span>
@@ -242,6 +243,7 @@ async function resetConversation() {
             <span class="sr-only">Vous : </span>{{ exchange.question }}
           </p>
           <div :aria-busy="exchange.streaming"
+            data-ui-target="card"
             class="max-w-[92%] sm:max-w-[88%] rounded-2xl rounded-bl-sm bg-surface-light dark:bg-surface-dark border border-gray-100 dark:border-gray-800 shadow-soft px-3.5 py-2.5 sm:px-4 sm:py-3 text-sm sm:text-base leading-relaxed">
             <p class="mb-1 text-xs font-semibold text-gray-600 dark:text-gray-300" aria-hidden="true">
               Luma<span v-if="exchange.streaming && exchange.answer"> · Rédaction en cours…</span>

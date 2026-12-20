@@ -1169,20 +1169,25 @@ test('Luma : surcharge hiérarchique ciblée sur les favoris sans modifier les a
         contextId: lumaContext(1),
         actions: [{
           name: 'set_scoped_style',
-          changes: [{ scope: 'favorites', target: 'heading', style: { fontSize: 13 } }],
+          changes: [{ scope: 'favorites', target: 'heading', style: { fontSize: 13, borderWidth: 3, borderStyle: 'solid', borderColor: '#FF00AA' } }],
         }],
       },
     })
   })
   await page.goto('/profil/accessibilite-ia')
-  await page.getByLabel('Votre message').fill('Réduis le titre Mes Favoris à 13 px.')
+  await page.getByLabel('Votre message').fill('Réduis le titre Mes Favoris à 13 px avec un contour rose de 3 px.')
   await page.getByLabel('Votre message').press('Enter')
   await expect(page.getByRole('log')).toContainText('C’est fait pour les favoris !')
 
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Mes Favoris' })).toHaveCSS('font-size', '13px')
+  const favHeading = page.getByRole('heading', { name: 'Mes Favoris' })
+  await expect(favHeading).toHaveCSS('font-size', '13px')
+  await expect(favHeading).toHaveCSS('border-top-width', '3px')
+  await expect(favHeading).toHaveCSS('border-top-style', 'solid')
+  await expect(favHeading).toHaveCSS('border-top-color', 'rgb(255, 0, 170)')
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Mes Favoris' })).toHaveCSS('font-size', '13px')
+  await expect(favHeading).toHaveCSS('font-size', '13px')
+  await expect(favHeading).toHaveCSS('border-top-width', '3px')
 
   await page.goto('/profil')
   await expect(page.getByRole('heading', { name: 'Mon profil' })).not.toHaveCSS('font-size', '13px')

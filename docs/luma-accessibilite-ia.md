@@ -90,7 +90,10 @@ Pour éviter de multiplier les paramètres plats tout en permettant de personnal
    - **Éléments (`target`)** : `heading`, `text`, `secondaryText`, `stop`, `destination`,
      `schedule`, `button`, `link`, `input`, `icon`, `card`.
    - **Propriétés** : `fontSize` (8–96 px), `fontWeight`, `color`, `backgroundColor`,
-     `borderColor`, `borderRadius`, `minHeight`, `underline`.
+     `borderWidth` (0–16 px), `borderStyle` (`solid`, `dashed`, `dotted`, `double`, `none`),
+     `borderColor`, `borderRadius` (0–72 px), `minHeight`, `underline`.
+     *(Si `borderWidth > 0` est défini sans `borderStyle`, `solid` est appliqué automatiquement ;
+     si `borderStyle` est défini sans `borderWidth`, `2 px` est appliqué par défaut.)*
 
 Les couleurs ciblées respectent toujours le contraste et s’effacent automatiquement lorsque le
 mode contraste élevé est actif.

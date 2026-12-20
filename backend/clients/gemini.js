@@ -3,22 +3,59 @@ import { lumaInstruction } from '../config/luma.config.js'
 import { HttpError } from '../core/http-error.js'
 
 function formatAppearance(appearance) {
-  const groupedColors = new Map()
-  for (const [role, color] of Object.entries(appearance.colors)) {
-    const roles = groupedColors.get(color) ?? []
-    roles.push(role)
-    groupedColors.set(color, roles)
+  const parts = [`thème=${appearance.theme}`, `contraste=${appearance.highContrast}`]
+  if (appearance.custom) {
+    const groupedColors = new Map()
+    for (const [role, color] of Object.entries(appearance.colors)) {
+      const roles = groupedColors.get(color) ?? []
+      roles.push(role)
+      groupedColors.set(color, roles)
+    }
+    const colors = [...groupedColors].map(([color, roles]) => roles.join('/') + '=' + color).join(' ')
+    parts.push(`couleurs=${colors}`)
   }
-  const colors = [...groupedColors].map(([color, roles]) => roles.join('/') + '=' + color).join(' ')
   const style = Object.entries(appearance.style ?? {}).map(([role, value]) => role + '=' + value).join(' ')
+  if (style) parts.push(`styles=${style}`)
   const scoped = Object.entries(appearance.scopedStyles ?? {}).flatMap(([scope, targets]) =>
     Object.entries(targets).map(([target, patch]) => `${scope}.${target}=${JSON.stringify(patch)}`),
   ).join(' ')
-  // Les couleurs identiques sont groupées ; l'état courant complet reste disponible
-  // pour les demandes relatives, sans répéter les mêmes codes dans chaque champ.
-  return `\nÉtat actuel : thème=${appearance.theme}, contraste=${appearance.highContrast}, personnalisé=${appearance.custom}. Couleurs : ${colors}.` +
-    (style ? ' Styles : ' + style + '.' : '') +
-    (scoped ? ' Surcharges : ' + scoped + '.' : '')
+  if (scoped) parts.push(`surcharges=${scoped}`)
+  return `[Apparence actuelle : ${parts.join(', ')}]`
+}
+
+function attachAppearance(input, appearance) {
+  if (!appearance) return input
+  const summary = formatAppearance(appearance)
+  if (typeof input === 'string') return `${summary}\n${input}`
+  if (!Array.isArray(input) || !input.length) return input
+  const next = input.slice()
+  const last = next.at(-1)
+  if (last?.type === 'user_input' && Array.isArray(last.content)) {
+    next[next.length - 1] = {
+      ...last,
+      content: [{ type: 'text', text: summary }, ...last.content],
+    }
+    return next
+  }
+  return [...next, { type: 'user_input', content: [{ type: 'text', text: summary }] }]
+}
+
+function buildRequestParams(input, tools, appearance, stream) {
+  const hasTools = Array.isArray(tools) && tools.length > 0
+  return {
+    model: 'gemini-3.5-flash-lite',
+    input: attachAppearance(input, appearance),
+    // system_instruction reste strictement statique pour préserver le cache implicite Gemini.
+    system_instruction: lumaInstruction,
+    ...(hasTools ? { tools } : {}),
+    store: false,
+    ...(stream ? { stream: true } : {}),
+    generation_config: {
+      thinking_level: 'minimal',
+      max_output_tokens: 512,
+      ...(hasTools ? { tool_choice: 'auto' } : {}),
+    },
+  }
 }
 
 const REQUEST_TIMEOUT_MS = 15_000
@@ -40,19 +77,7 @@ function mapGeminiError(error, logger) {
   return new HttpError(status, 'Luma est temporairement indisponible.')
 }
 
-function buildRequestParams(input, tools, appearance, stream) {
-  return {
-    model: 'gemini-3.5-flash-lite',
-    input,
-    system_instruction: appearance
-      ? lumaInstruction + formatAppearance(appearance)
-      : lumaInstruction,
-    tools,
-    store: false,
-    ...(stream ? { stream: true } : {}),
-    generation_config: { thinking_level: 'minimal', max_output_tokens: 512, tool_choice: 'auto' },
-  }
-}
+  // system_instruction statique ; l'apparence est injectée dans le tour courant.
 
 /** Reconstruit les étapes complètes d’un flux Interactions API (interaction.completed ne les renvoie pas). */
 function finalizeStreamSteps(stepMap, logger) {

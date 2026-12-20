@@ -95,8 +95,16 @@ Pour éviter de multiplier les paramètres plats tout en permettant de personnal
      *(Si `borderWidth > 0` est défini sans `borderStyle`, `solid` est appliqué automatiquement ;
      si `borderStyle` est défini sans `borderWidth`, `2 px` est appliqué par défaut.)*
 
-Les couleurs ciblées respectent toujours le contraste et s’effacent automatiquement lorsque le
-mode contraste élevé est actif.
+- **Suivi local (`localStorage`)** : l’historique affiché (20 derniers échanges) et le contexte
+  de conversation (`ginku-luma-conversation`) sont conservés localement sur l’appareil lors des
+  navigations et rechargements. Au-delà de 30 minutes d’inactivité, l’historique visuel reste
+  consultable mais un nouveau contexte serveur est démarré automatiquement au message suivant ;
+  le bouton « Nouvelle conversation » efface immédiatement l’historique et le stockage local.
+- **Optimisation Gemini (cache implicite & 2ᵉ tour allégé)** : `system_instruction` reste
+  strictement statique (l’état courant d’apparence est injecté dans le tour utilisateur
+  uniquement, sans répéter la palette par défaut) afin de préserver le cache implicite de
+  préfixe, et le 2ᵉ tour conversationnel (`message: null`) n’envoie pas les définitions
+  d’outils.
 
 Les rôles métier (`scheduleTextSize`, `stopTextSize`, `destinationTextSize`) s’appuient sur
 des attributs `data-ui-role` dans `home.vue`, `arret.vue`, `arretFromLigne.vue`, `proches.vue`

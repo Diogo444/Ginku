@@ -874,11 +874,14 @@ test('Accessibilité IA : nouvelle conversation, départ de la page et reprise a
   await expect(log).toContainText('Réponse 3')
   await page.getByRole('link', { name: 'Retour à mon profil' }).click()
   await page.getByRole('link', { name: /Accessibilité IA avec Luma/ }).click()
-  await expect(log).not.toContainText('Nouveau contexte')
+  await expect(log).toContainText('Nouveau contexte')
   await input.fill('Après navigation')
   await input.press('Enter')
   await expect(log).toContainText('Réponse 4')
-  expect(calls.map(({ contextId }) => contextId)).toEqual([null, lumaContext(1), null, null])
+  expect(calls.map(({ contextId }) => contextId)).toEqual([null, lumaContext(1), null, lumaContext(3)])
+  await page.getByRole('button', { name: 'Nouvelle conversation' }).click()
+  await expect(log).not.toContainText('Nouveau contexte')
+  expect(await page.evaluate(() => localStorage.getItem('ginku-luma-conversation'))).toBeNull()
 })
 
 test('Accessibilité IA : couleurs demandées, contraste corrigé, mémoire et persistance', async ({ page }) => {

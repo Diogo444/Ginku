@@ -34,15 +34,72 @@ const topics = [
   },
 ]
 
+const CONVERSATION_STORAGE_KEY = 'ginku-luma-conversation'
+const CONVERSATION_TTL_MS = 30 * 60_000
+const MAX_SAVED_EXCHANGES = 20
+
 const controller = new AbortController()
 const pending = ref(false)
 const draft = ref('')
 const exchanges = ref([])
 const contextExpired = ref(false)
 const conversationStatus = ref('')
-// Le contexte appartient à cette instance de la page, comme les messages affichés.
+// Le contexte mémoire est synchronisé avec localStorage pour conserver le suivi entre les navigations.
 let contextId = null
 let actionResults = []
+
+function saveConversation() {
+  if (typeof localStorage === 'undefined') return
+  try {
+    if (!exchanges.value.length) {
+      localStorage.removeItem(CONVERSATION_STORAGE_KEY)
+      return
+    }
+    const recent = exchanges.value.slice(-MAX_SAVED_EXCHANGES).map(({ question, settings, answer, error }) => ({
+      question,
+      settings: Array.isArray(settings) ? settings : [],
+      answer: answer || '',
+      error: error || '',
+    }))
+    localStorage.setItem(CONVERSATION_STORAGE_KEY, JSON.stringify({
+      contextId,
+      actionResults,
+      savedAt: Date.now(),
+      exchanges: recent,
+    }))
+  } catch {
+    // Ignorer un stockage plein ou bloqué pour ne pas bloquer la conversation.
+  }
+}
+
+function loadConversation() {
+  if (typeof localStorage === 'undefined') return
+  try {
+    const raw = localStorage.getItem(CONVERSATION_STORAGE_KEY)
+    if (!raw) return
+    const parsed = JSON.parse(raw)
+    if (!parsed || !Array.isArray(parsed.exchanges)) return
+    const restored = parsed.exchanges
+      .filter((item) => item && typeof item.question === 'string' && item.question.trim())
+      .slice(-MAX_SAVED_EXCHANGES)
+      .map((item) => reactive({
+        question: item.question,
+        settings: Array.isArray(item.settings) ? item.settings : [],
+        answer: typeof item.answer === 'string' ? item.answer : '',
+        error: typeof item.error === 'string' ? item.error : (!item.answer ? 'Réponse interrompue.' : ''),
+        streaming: false,
+      }))
+    if (!restored.length) return
+    exchanges.value = restored
+    const expired = typeof parsed.savedAt !== 'number' || Date.now() - parsed.savedAt > CONVERSATION_TTL_MS
+    contextId = !expired && typeof parsed.contextId === 'string' ? parsed.contextId : null
+    actionResults = !expired && Array.isArray(parsed.actionResults) ? parsed.actionResults : []
+  } catch {
+    localStorage.removeItem(CONVERSATION_STORAGE_KEY)
+  }
+}
+
+loadConversation()
 const input = useTemplateRef('question')
 const form = useTemplateRef('composer')
 const logEnd = useTemplateRef('logEnd')
@@ -88,6 +145,7 @@ function send(message) {
   const settings = topics.filter(({ pattern }) => pattern.test(normalized)).map(({ setting }) => setting)
   const exchange = reactive({ question, settings, answer: '', error: '', streaming: false })
   exchanges.value.push(exchange)
+  saveConversation()
   requestAnswer(exchange)
 }
 
@@ -175,6 +233,7 @@ async function requestAnswer(exchange) {
   } finally {
     exchange.streaming = false
     pending.value = false
+    saveConversation()
   }
   await nextTick()
   scrollLatestIntoView()
@@ -193,6 +252,7 @@ async function resetConversation() {
   actionResults = []
   contextExpired.value = false
   exchanges.value = []
+  saveConversation()
   conversationStatus.value = 'Nouvelle conversation commencée.'
   await nextTick()
   input.value?.focus({ preventScroll: true })
@@ -230,7 +290,7 @@ async function resetConversation() {
             Confidentialité et mémoire temporaire (30 min)
           </summary>
           <p class="pb-2 leading-relaxed">
-            Luma se souvient de vos échanges récents. Vos messages et les résultats des réglages sont envoyés à Google Gemini. La mémoire est temporaire (jusqu’à 30 minutes depuis la dernière réponse) et l’historique affiché disparaît quand vous quittez cette page. Évitez les informations personnelles.
+            Luma se souvient de vos échanges récents. Vos messages et les résultats des réglages sont envoyés à Google Gemini. La mémoire serveur est temporaire (jusqu’à 30 minutes depuis la dernière réponse) et l’historique affiché reste enregistré sur cet appareil jusqu’à ce que vous démarriez une nouvelle conversation. Évitez les informations personnelles.
           </p>
         </details>
       </section>

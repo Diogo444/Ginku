@@ -30,6 +30,7 @@ export function createLumaService(gemini) {
     if (++requests > 20) throw new HttpError(429, 'Trop de demandes. Réessayez dans une minute.')
     return {
       payload: withMemory ? [...previousTurns.flat(), ...(currentInput ? [currentInput] : [])] : input,
+      tools: isContinuation ? [] : lumaTools,
       withMemory,
       previousTurns,
       currentInput,
@@ -56,13 +57,13 @@ export function createLumaService(gemini) {
 
   async function ask(message, contextId, actionResults, appearance) {
     const turn = prepareTurn(message, contextId, actionResults, appearance)
-    const result = await gemini.generate(turn.payload, lumaTools, turn.currentAppearance)
+    const result = await gemini.generate(turn.payload, turn.tools, turn.currentAppearance)
     return finalizeTurn(turn, result)
   }
 
   async function askStream(message, contextId, actionResults, appearance, { onDelta, signal } = {}) {
     const turn = prepareTurn(message, contextId, actionResults, appearance)
-    const result = await gemini.generateStream(turn.payload, lumaTools, turn.currentAppearance, { onDelta, signal })
+    const result = await gemini.generateStream(turn.payload, turn.tools, turn.currentAppearance, { onDelta, signal })
     if (!result) return null
     return finalizeTurn(turn, result)
   }

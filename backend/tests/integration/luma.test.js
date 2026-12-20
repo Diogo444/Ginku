@@ -170,7 +170,7 @@ test('Luma transmet une palette partielle et mémorise les couleurs réellement 
   assert.equal(first.status, 200)
   const { actions, contextId } = await first.json()
   assert.deepEqual(actions, [{ name: 'set_theme_colors', colors: call.arguments.colors }])
-  assert.match(create.mock.calls[0].arguments[0].system_instruction, /text\/surfaceText\/navigationText=#000000|text\/surfaceText\/navigationText\/[a-zA-Z/]+=#000000/)
+  assert.match(create.mock.calls[0].arguments[0].input[0].content[0].text, /text\/surfaceText\/navigationText=#000000|text\/surfaceText\/navigationText\/[a-zA-Z/]+=#000000/)
 
   create.mock.mockImplementationOnce(async () => ({
     status: 'completed', output_text: 'Texte noir.', steps: [answer('Texte noir.')],

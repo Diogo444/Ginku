@@ -2,9 +2,12 @@
 import axios from 'axios'
 import { Capacitor } from '@capacitor/core'
 import { onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import BottomNav from '@/components/BottomNav.vue'
 import UpdatePopup from '@/components/UpdatePopup.vue'
 import '@/stores/theme' // Initialise le thème au démarrage
+
+const route = useRoute()
 
 const APP_VERSION = import.meta.env.VITE_APP_VERSION || '1.0.2'
 const latestVersion = ref('')
@@ -84,7 +87,7 @@ onMounted(() => {
         </main>
 
         <!-- Footer attribution -->
-        <footer data-ui-scope="footer" class="pb-24 px-4 sm:px-6 text-center" role="contentinfo">
+        <footer v-if="!route.meta.hideFooter" data-ui-scope="footer" class="pb-24 px-4 sm:px-6 text-center" role="contentinfo">
             <div class="max-w-lg mx-auto py-4 border-t border-gray-200 dark:border-gray-800">
                 <p class="text-[11px] sm:text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
                     Les données de transport affichées proviennent de l'<a href="https://www.ginko.voyage/"

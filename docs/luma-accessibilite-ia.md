@@ -117,6 +117,9 @@ L’écran [accessibilite-ia.vue](../front/src/views/accessibilite-ia.vue) est o
 rester lisible et utilisable d’une main sur smartphone et très petits écrans (dès `320 px`
 de large ou hauteur réduite avec clavier virtuel ouvert) :
 
+- **Plein écran conversationnel (sans pied de page)** : la route `/profil/accessibilite-ia`
+  masque le pied de page global (`meta.hideFooter: true`) afin que le fil de discussion et
+  la barre de saisie occupent toute la hauteur disponible jusqu’à la navigation basse.
 - **En-tête collant (`sticky top-0`)** : garde en permanence le bouton « Retour à mon profil »,
   le titre de la page et, dès qu’une conversation est ouverte, l’action « Nouvelle conversation »
   sans avoir à remonter en haut du fil. Le retour à la ligne souple (`flex-wrap`) évite tout

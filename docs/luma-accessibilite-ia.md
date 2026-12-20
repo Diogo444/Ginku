@@ -33,10 +33,16 @@ via **Server-Sent Events** tout en conservant une rétrocompatibilité JSON :
 - **Annulation & délais** : une coupure côté client ferme immédiatement le flux amont via
   `AbortSignal`. Le backend applique un délai maximal de 15 secondes ; le frontend applique un
   délai d’inactivité de 20 secondes réinitialisé à chaque bloc reçu.
-- **Accessibilité** : pendant la réception progressive, la bulle de réponse porte
-  `aria-busy="true"` afin d’éviter des annonces partielles répétées au lecteur d’écran ;
-  en cas d’erreur en cours de flux, le texte partiel est effacé et l’erreur est annoncée via
-  `role="alert"` avec le bouton « Réessayer ».
+- **Accessibilité (lecteur d’écran et streaming)** :
+  - Dans `role="log"`, les paragraphes d’attente et de réponse de Luma portent `aria-live="off"`
+    et la bulle porte `aria-busy="true"` pendant la réception SSE afin d’éviter toute lecture
+    morceau par morceau sur TalkBack, VoiceOver ou NVDA tout en gardant le texte consultable
+    manuellement dans l’historique.
+  - Une région `role="status"` dédiée (`conversationStatus`) annonce de manière fiable le
+    démarrage (*« Luma prépare sa réponse… »*), puis la réponse complète une seule fois en
+    fin de flux (*« Luma : … »*).
+  - En cas d’erreur en cours de flux, le texte partiel et le statut sont effacés et l’erreur
+    est annoncée immédiatement via `role="alert"` avec le bouton « Réessayer ».
 
 ## Interface mobile et petits écrans
 

@@ -97,6 +97,7 @@ async function requestAnswer(exchange) {
   exchange.streaming = true
   exchange.answer = ''
   exchange.error = ''
+  conversationStatus.value = 'Luma prépare sa réponse…'
   input.value?.focus({ preventScroll: true })
   await nextTick()
   scrollLatestIntoView()
@@ -131,9 +132,11 @@ async function requestAnswer(exchange) {
     actionResults = nextContext ? results.map(({ name, status, colors, visible, style }) =>
       colors ? { name, status, colors, visible } : style ? { name, status, style } : { name, status }) : []
     exchange.answer = results.length ? results.map(({ message }) => message).join('\n') : reply
+    conversationStatus.value = `Luma : ${exchange.answer}`
   } catch (error) {
     if (!controller.signal.aborted) {
       exchange.answer = ''
+      conversationStatus.value = ''
       contextExpired.value = error.status === 409
       exchange.error = error.message
     }
@@ -211,7 +214,7 @@ async function resetConversation() {
             <p class="mb-1 text-xs font-semibold text-gray-600 dark:text-gray-300" aria-hidden="true">
               Luma<span v-if="exchange.streaming && exchange.answer"> · Rédaction en cours…</span>
             </p>
-            <p v-if="exchange.answer" class="whitespace-pre-wrap wrap-anywhere">
+            <p v-if="exchange.answer" aria-live="off" class="whitespace-pre-wrap wrap-anywhere">
               <span class="sr-only">Luma : </span>{{ exchange.answer }}
             </p>
             <template v-else-if="exchange.error">
@@ -222,7 +225,7 @@ async function resetConversation() {
                 Réessayer
               </button>
             </template>
-            <p v-else class="text-gray-600 dark:text-gray-300">Luma prépare sa réponse…</p>
+            <p v-else aria-live="off" class="text-gray-600 dark:text-gray-300">Luma prépare sa réponse…</p>
           </div>
           <section v-if="index === exchanges.length - 1 && exchange.settings.length"
             aria-label="Réglages associés" class="space-y-2.5 pt-1">

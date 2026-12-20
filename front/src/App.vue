@@ -82,7 +82,7 @@ onMounted(() => {
             Aller au contenu principal
         </a>
 
-        <main id="main-content" tabindex="-1" class="flex-1 flex flex-col pb-bottom-nav-offset" role="main">
+        <main id="main-content" tabindex="-1" :class="['flex-1 flex flex-col', { 'pb-bottom-nav-offset': !route.meta.hideBottomNav }]" role="main">
             <router-view class="flex-1 flex flex-col" />
         </main>
 
@@ -104,7 +104,7 @@ onMounted(() => {
             </div>
         </footer>
 
-        <BottomNav />
+        <BottomNav v-if="!route.meta.hideBottomNav" />
 
         <UpdatePopup :show="showUpdatePopup" :version="latestVersion" :url-apk="apkDownloadUrl"
             @close="showUpdatePopup = false" />

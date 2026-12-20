@@ -367,7 +367,8 @@ async function resetConversation() {
 
 <style scoped>
 .luma-dock {
-  bottom: calc(var(--bottom-nav-base-height) + env(safe-area-inset-bottom));
+  bottom: 0;
+  padding-bottom: env(safe-area-inset-bottom);
 }
 :focus-visible {
   outline: 3px solid currentColor;

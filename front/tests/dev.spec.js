@@ -979,10 +979,11 @@ test('Luma : texte noir sur un thème sombre produit des surfaces claires distin
   await page.getByLabel('Votre message').press('Enter')
   await expect(page.getByRole('log')).toContainText('La palette personnalisée est appliquée.')
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(248, 250, 252)')
-  await expect(page.locator('.bottom-nav')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await expect(page.getByRole('heading', { name: 'Luma · Accessibilité IA' })).toHaveCSS('color', 'rgb(0, 0, 0)')
   await expect(page.getByRole('button', { name: 'Envoyer' })).toHaveCSS('background-color', 'rgb(197, 45, 69)')
   await checkEnhancedContrast(page, 4.5)
+  await page.getByRole('link', { name: 'Retour à mon profil' }).click()
+  await expect(page.locator('.bottom-nav')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
 })
 
 test('Luma : liens, icônes, champs et présentation sont personnalisés indépendamment', async ({ page }) => {
@@ -1085,6 +1086,7 @@ test('Luma : ergonomie sur très petit écran (320 px), accueil compact et barre
   }))
   await page.goto('/profil/accessibilite-ia')
   await expect(page.locator('footer')).toHaveCount(0)
+  await expect(page.locator('.bottom-nav')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Bonjour, je suis Luma !' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Changer de thème' })).toBeVisible()
   await expect(page.getByText('Confidentialité et mémoire temporaire (30 min)')).toBeVisible()

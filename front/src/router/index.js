@@ -36,6 +36,7 @@ const router = createRouter({
         title: 'Luma · Accessibilité IA (Béta) — Ginku',
         description: 'Réglez le contraste et le thème de Ginku avec Luma, votre assistante d’accessibilité.',
         hideFooter: true,
+        hideBottomNav: true,
       },
     },
     {

@@ -4,8 +4,10 @@ import axios from 'axios'
  * Client API centralisé pour communiquer avec le backend
  */
 
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
+
 const instance = axios.create({
-  baseURL: (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, ''),
+  baseURL: API_BASE_URL,
   timeout: 15000,
   headers: {
     Accept: 'application/json',
@@ -187,27 +189,133 @@ export async function getMessages(idLigne, signal) {
   return getList(`/messages/${idLigne}`, { signal })
 }
 
-/** Reprend le contexte temporaire avec les résultats des dernières actions locales. */
-export async function askLuma(message, signal, contextId, actionResults, appearance) {
-  try {
-    // Laisser au backend le temps de signaler son propre délai de 15 secondes.
-    const { data } = await instance.post('/luma', { message, contextId, actionResults, appearance }, { signal, timeout: 20_000 })
-    const actions = data?.actions === undefined ? [] : data.actions
-    const nextContext = data?.contextId ?? null
-    if (typeof data?.reply === 'string' && data.reply.trim() && Array.isArray(actions) &&
-      (nextContext === null || typeof nextContext === 'string' && nextContext.length === 36)) {
-      return { reply: data.reply.trim(), actions, contextId: nextContext }
-    }
-  } catch (error) {
-    if (axios.isCancel(error)) throw error
-    if (error.response?.status === 429) throw new Error('Trop de demandes. Réessayez dans une minute.')
-    if (error.response?.status === 409) {
-      throw Object.assign(new Error('La mémoire de Luma a expiré. Commencez une nouvelle conversation.'), { status: 409 })
-    }
-    if (error.response?.status === 504 || error.code === 'ECONNABORTED') {
-      throw new Error('Luma a mis trop de temps à répondre.')
-    }
-    if (!error.response) throw new Error('Connexion impossible. Vérifiez votre connexion internet.')
+function parseLumaPayload(data) {
+  const actions = data?.actions === undefined ? [] : data.actions
+  const nextContext = data?.contextId ?? null
+  if (typeof data?.reply === 'string' && data.reply.trim() && Array.isArray(actions) &&
+    (nextContext === null || typeof nextContext === 'string' && nextContext.length === 36)) {
+    return { reply: data.reply.trim(), actions, contextId: nextContext }
   }
-  throw new Error('Luma est temporairement indisponible.')
+  return null
+}
+
+function lumaStatusError(status) {
+  if (status === 429) return new Error('Trop de demandes. Réessayez dans une minute.')
+  if (status === 409) {
+    return Object.assign(new Error('La mémoire de Luma a expiré. Commencez une nouvelle conversation.'), { status: 409 })
+  }
+  if (status === 504) return new Error('Luma a mis trop de temps à répondre.')
+  return new Error('Luma est temporairement indisponible.')
+}
+
+function parseSseBlock(block) {
+  let event = 'message'
+  const dataLines = []
+  for (const line of block.split(/\r?\n/)) {
+    if (!line || line.startsWith(':')) continue
+    const separator = line.indexOf(':')
+    const field = separator === -1 ? line : line.slice(0, separator)
+    const rawValue = separator === -1 ? '' : line.slice(separator + 1)
+    const value = rawValue.startsWith(' ') ? rawValue.slice(1) : rawValue
+    if (field === 'event') event = value
+    else if (field === 'data') dataLines.push(value)
+  }
+  if (!dataLines.length) return null
+  return { event, data: JSON.parse(dataLines.join('\n')) }
+}
+
+/** Reprend le contexte temporaire avec les résultats des dernières actions locales.
+ * Utilise le streaming SSE lorsqu’il est pris en charge par le serveur, avec repli JSON.
+ */
+export async function askLuma(message, signal, contextId, actionResults, appearance, { onDelta } = {}) {
+  const requestController = new AbortController()
+  let timedOut = false
+  let timeoutId = null
+
+  const resetTimeout = () => {
+    clearTimeout(timeoutId)
+    // Laisser au backend le temps de signaler son propre délai de 15 secondes.
+    timeoutId = setTimeout(() => {
+      timedOut = true
+      requestController.abort()
+    }, 20_000)
+  }
+
+  const onCallerAbort = () => requestController.abort()
+  if (signal?.aborted) {
+    throw new DOMException('Requête annulée', 'AbortError')
+  }
+  signal?.addEventListener('abort', onCallerAbort, { once: true })
+  resetTimeout()
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/luma`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream, application/json',
+      },
+      body: JSON.stringify({ message, contextId, actionResults, appearance }),
+      signal: requestController.signal,
+    })
+
+    if (!response.ok) throw lumaStatusError(response.status)
+
+    const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
+    if (contentType !== 'text/event-stream' || !response.body) {
+      const payload = parseLumaPayload(await response.json())
+      if (payload) return payload
+      throw new Error('Luma est temporairement indisponible.')
+    }
+
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder('utf-8')
+    let buffer = ''
+    let finalPayload = null
+
+    const handleBlock = (rawBlock) => {
+      const parsed = parseSseBlock(rawBlock)
+      if (!parsed) return
+      if (parsed.event === 'delta' && typeof parsed.data?.text === 'string' && parsed.data.text) {
+        onDelta?.(parsed.data.text)
+      } else if (parsed.event === 'done') {
+        finalPayload = parseLumaPayload(parsed.data)
+      } else if (parsed.event === 'error') {
+        throw lumaStatusError(parsed.data?.status)
+      }
+    }
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        resetTimeout()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const blocks = buffer.split(/\r?\n\r?\n/)
+        buffer = blocks.pop() ?? ''
+        for (const block of blocks) handleBlock(block)
+      }
+      buffer += decoder.decode()
+      if (buffer.trim()) handleBlock(buffer)
+    } finally {
+      reader.releaseLock()
+    }
+
+    if (finalPayload) return finalPayload
+    throw new Error('Luma est temporairement indisponible.')
+  } catch (error) {
+    if (signal?.aborted) throw error
+    if (timedOut) throw new Error('Luma a mis trop de temps à répondre.')
+    if (error?.status === 409 || error?.message?.startsWith('Trop de demandes') ||
+      error?.message?.startsWith('Luma ')) {
+      throw error
+    }
+    if (error instanceof TypeError) {
+      throw new Error('Connexion impossible. Vérifiez votre connexion internet.')
+    }
+    throw new Error('Luma est temporairement indisponible.')
+  } finally {
+    clearTimeout(timeoutId)
+    signal?.removeEventListener('abort', onCallerAbort)
+  }
 }

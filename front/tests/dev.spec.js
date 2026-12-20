@@ -1008,3 +1008,42 @@ test('Luma : liens, icônes, champs et présentation sont personnalisés indépe
   await expect(page.locator('html')).not.toHaveAttribute('data-interface-style')
   await expect(page.locator('html')).not.toHaveClass(/custom-theme/)
 })
+
+test('Luma : diffusion SSE des réponses, erreur en cours de flux et reprise', async ({ page }) => {
+  const calls = []
+  await page.route('**/api/luma', (route) => {
+    calls.push({
+      accept: route.request().headers().accept,
+      body: route.request().postDataJSON(),
+    })
+    if (calls.length === 1) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'text/event-stream; charset=utf-8',
+        body: [
+          'event: delta\ndata: {"text":"Début "}\n\n',
+          'event: error\ndata: {"status":504,"error":"Luma est temporairement indisponible."}\n\n',
+        ].join(''),
+      })
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream; charset=utf-8',
+      body: [
+        'event: delta\ndata: {"text":"Utilisez Tab "}\n\n',
+        'event: delta\ndata: {"text":"pour naviguer."}\n\n',
+        `event: done\ndata: ${JSON.stringify({ reply: 'Utilisez Tab pour naviguer.', contextId: lumaContext(1) })}\n\n`,
+      ].join(''),
+    })
+  })
+  await page.goto('/profil/accessibilite-ia')
+  const input = page.getByLabel('Votre message')
+  const log = page.getByRole('log')
+  await input.fill('Comment naviguer au clavier ?')
+  await input.press('Enter')
+  await expect(log).toContainText('Luma a mis trop de temps à répondre.')
+  await log.getByRole('button', { name: 'Réessayer' }).press('Enter')
+  await expect(log).toContainText('Utilisez Tab pour naviguer.')
+  expect(calls[0].accept).toContain('text/event-stream')
+  expect(calls).toHaveLength(2)
+})

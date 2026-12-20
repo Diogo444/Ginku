@@ -78,7 +78,7 @@ function send(message) {
   const normalized = question.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
   // Les réglages restent utilisables même si la génération échoue.
   const settings = topics.filter(({ pattern }) => pattern.test(normalized)).map(({ setting }) => setting)
-  const exchange = reactive({ question, settings, answer: '', error: '' })
+  const exchange = reactive({ question, settings, answer: '', error: '', streaming: false })
   exchanges.value.push(exchange)
   requestAnswer(exchange)
 }
@@ -86,6 +86,8 @@ function send(message) {
 async function requestAnswer(exchange) {
   if (pending.value || contextExpired.value) return
   pending.value = true
+  exchange.streaming = true
+  exchange.answer = ''
   exchange.error = ''
   input.value?.focus({ preventScroll: true })
   await nextTick()
@@ -99,6 +101,12 @@ async function requestAnswer(exchange) {
         custom: customColors.value !== null,
         colors: currentColors.value,
         style: customStyle.value,
+      },
+      {
+        onDelta: (chunk) => {
+          if (controller.signal.aborted) return
+          exchange.answer += chunk
+        },
       },
     )
     if (controller.signal.aborted) return
@@ -116,10 +124,12 @@ async function requestAnswer(exchange) {
     exchange.answer = results.length ? results.map(({ message }) => message).join('\n') : reply
   } catch (error) {
     if (!controller.signal.aborted) {
+      exchange.answer = ''
       contextExpired.value = error.status === 409
       exchange.error = error.message
     }
   } finally {
+    exchange.streaming = false
     pending.value = false
   }
   await nextTick()
@@ -175,10 +185,10 @@ async function resetConversation() {
           <p class="ml-auto w-fit max-w-[90%] wrap-anywhere rounded-2xl rounded-br-sm bg-primary text-white px-4 py-3">
             <span class="sr-only">Vous : </span>{{ exchange.question }}
           </p>
-          <div class="max-w-[95%] rounded-2xl rounded-bl-sm bg-surface-light dark:bg-surface-dark shadow-soft px-4 py-3">
+          <div :aria-busy="exchange.streaming" class="max-w-[95%] rounded-2xl rounded-bl-sm bg-surface-light dark:bg-surface-dark shadow-soft px-4 py-3">
             <p v-if="exchange.answer" class="whitespace-pre-wrap wrap-anywhere"><span class="sr-only">Luma : </span>{{ exchange.answer }}</p>
             <template v-else-if="exchange.error">
-              <p>{{ exchange.error }}</p>
+              <p role="alert">{{ exchange.error }}</p>
               <button v-if="index === exchanges.length - 1 && !contextExpired" type="button"
                 class="mt-2 min-h-11 rounded-xl border border-gray-500 px-4 font-semibold"
                 @click="requestAnswer(exchange)">

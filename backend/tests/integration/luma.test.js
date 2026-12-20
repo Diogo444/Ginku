@@ -301,3 +301,128 @@ test('Luma masque les erreurs du SDK et écarte les réponses incomplètes', asy
   assert.equal(logs.length, 3)
   assert.doesNotMatch(JSON.stringify(logs), /privé/)
 })
+
+function postStream(request, body) {
+  return request('/api/luma', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream, application/json',
+    },
+    body: JSON.stringify(body),
+  })
+}
+
+function parseSseText(raw) {
+  return raw
+    .split(/\r?\n\r?\n/)
+    .map((block) => block.trim())
+    .filter(Boolean)
+    .map((block) => {
+      let event = 'message'
+      const data = []
+      for (const line of block.split(/\r?\n/)) {
+        if (line.startsWith('event:')) event = line.slice(6).trim()
+        else if (line.startsWith('data:')) data.push(line.slice(5).trim())
+      }
+      return { event, data: JSON.parse(data.join('\n')) }
+    })
+}
+
+async function* streamOf(events) {
+  for (const event of events) yield event
+}
+
+test('Luma diffuse les fragments texte en SSE et reconstruit la mémoire multi-tours', async (t) => {
+  const create = t.mock.fn(async () => streamOf([
+    { event_type: 'interaction.created', interaction: { status: 'in_progress' } },
+    { event_type: 'step.start', index: 0, step: { type: 'thought' } },
+    { event_type: 'step.delta', index: 0, delta: { type: 'thought_signature', signature: 'sig-1' } },
+    { event_type: 'step.stop', index: 0 },
+    { event_type: 'step.start', index: 1, step: { type: 'model_output' } },
+    { event_type: 'step.delta', index: 1, delta: { type: 'text', text: 'Appuyez sur ' } },
+    { event_type: 'step.delta', index: 1, delta: { type: 'text', text: 'Tab.' } },
+    { event_type: 'step.stop', index: 1 },
+    { event_type: 'interaction.completed', interaction: { status: 'completed' } },
+  ]))
+  const gemini = createGeminiClient({ apiKey: 'fictive', client: { interactions: { create } } })
+  const { request } = await startBackend(t, {}, gemini)
+
+  const first = await postStream(request, { message: 'Comment naviguer ?', contextId: null })
+  assert.equal(first.status, 200)
+  assert.match(first.headers.get('content-type'), /^text\/event-stream\b/)
+  assert.equal(first.headers.get('cache-control'), 'no-store, no-transform')
+  assert.equal(first.headers.get('x-accel-buffering'), 'no')
+
+  const events = parseSseText(await first.text())
+  assert.deepEqual(events.filter((e) => e.event === 'delta').map((e) => e.data.text), ['Appuyez sur ', 'Tab.'])
+  const done = events.find((e) => e.event === 'done')
+  assert.equal(done.data.reply, 'Appuyez sur Tab.')
+  assert.equal(typeof done.data.contextId, 'string')
+  assert.equal(create.mock.calls[0].arguments[0].stream, true)
+
+  create.mock.mockImplementationOnce(async () => streamOf([
+    { event_type: 'step.start', index: 0, step: { type: 'model_output' } },
+    { event_type: 'step.delta', index: 0, delta: { type: 'text', text: 'Entrée valide.' } },
+    { event_type: 'step.stop', index: 0 },
+    { event_type: 'interaction.completed', interaction: { status: 'completed' } },
+  ]))
+  const second = await postStream(request, { message: 'Et pour valider ?', contextId: done.data.contextId })
+  assert.equal(second.status, 200)
+  const secondEvents = parseSseText(await second.text())
+  assert.equal(secondEvents.at(-1).data.reply, 'Entrée valide.')
+  assert.deepEqual(create.mock.calls[1].arguments[0].input, [
+    user('Comment naviguer ?'),
+    { type: 'thought', signature: 'sig-1' },
+    answer('Appuyez sur Tab.'),
+    user('Et pour valider ?'),
+  ])
+})
+
+test('Luma diffuse les appels de fonctions fragmentés en SSE et gère les erreurs en cours de flux', async (t) => {
+  const create = t.mock.fn(async () => streamOf([
+    { event_type: 'step.start', index: 0, step: { type: 'function_call', id: 'c1', name: 'set_theme', arguments: {} } },
+    { event_type: 'step.delta', index: 0, delta: { type: 'arguments_delta', arguments: '{"theme":' } },
+    { event_type: 'step.delta', index: 0, delta: { type: 'arguments_delta', arguments: '"dark"}' } },
+    { event_type: 'step.stop', index: 0 },
+    { event_type: 'interaction.completed', interaction: { status: 'requires_action' } },
+  ]))
+  const gemini = createGeminiClient({ apiKey: 'fictive', client: { interactions: { create } } })
+  const { request } = await startBackend(t, {}, gemini)
+
+  // Une erreur de validation avant flux reste une réponse HTTP JSON classique.
+  const invalid = await postStream(request, { message: ' ' })
+  assert.equal(invalid.status, 400)
+  assert.match(invalid.headers.get('content-type'), /^application\/json\b/)
+
+  const toolRes = await postStream(request, { message: 'Passe en sombre', contextId: null })
+  assert.equal(toolRes.status, 200)
+  const toolEvents = parseSseText(await toolRes.text())
+  assert.equal(toolEvents.length, 1)
+  assert.equal(toolEvents[0].event, 'done')
+  assert.deepEqual(toolEvents[0].data.actions, [{ name: 'set_theme', theme: 'dark' }])
+
+  // Arguments JSON invalides avant en-tête SSE -> HTTP 502.
+  create.mock.mockImplementationOnce(async () => streamOf([
+    { event_type: 'step.start', index: 0, step: { type: 'function_call', id: 'c2', name: 'set_theme', arguments: {} } },
+    { event_type: 'step.delta', index: 0, delta: { type: 'arguments_delta', arguments: '{invalide' } },
+    { event_type: 'step.stop', index: 0 },
+    { event_type: 'interaction.completed', interaction: { status: 'requires_action' } },
+  ]))
+  const badArgs = await postStream(request, { message: 'Passe en sombre' })
+  assert.equal(badArgs.status, 502)
+
+  // Erreur survenant après un premier fragment -> événement SSE error sans fuite interne.
+  create.mock.mockImplementationOnce(async () => streamOf([
+    { event_type: 'step.start', index: 0, step: { type: 'model_output' } },
+    { event_type: 'step.delta', index: 0, delta: { type: 'text', text: 'Début ' } },
+    { event_type: 'error', error: { code: 'gateway_timeout', message: 'détail interne' } },
+  ]))
+  const midError = await postStream(request, { message: 'Explique' })
+  assert.equal(midError.status, 200)
+  const midEvents = parseSseText(await midError.text())
+  assert.deepEqual(midEvents, [
+    { event: 'delta', data: { text: 'Début ' } },
+    { event: 'error', data: { status: 504, error: 'Luma est temporairement indisponible.' } },
+  ])
+})

@@ -17,6 +17,74 @@ function formatAppearance(appearance) {
     (style ? ' Styles : ' + style + '.' : '')
 }
 
+const REQUEST_TIMEOUT_MS = 15_000
+
+function mapGeminiError(error, logger) {
+  // Les erreurs brutes du SDK peuvent contenir des données de la requête.
+  const timeout = error?.name === 'APIConnectionTimeoutError' ||
+    error?.name === 'RequestTimeoutError' ||
+    error?.name === 'TimeoutError' ||
+    error?.status === 504 ||
+    error?.code === 'gateway_timeout' ||
+    error?.code === 'deadline_exceeded'
+  const overloaded = error?.status === 429 ||
+    error?.status === 503 ||
+    error?.code === 'resource_exhausted' ||
+    error?.code === 'unavailable'
+  const status = timeout ? 504 : overloaded ? 503 : 502
+  logger.error('[gemini] Échec de la requête', { status, upstreamStatus: error?.status ?? null })
+  return new HttpError(status, 'Luma est temporairement indisponible.')
+}
+
+function buildRequestParams(input, tools, appearance, stream) {
+  return {
+    model: 'gemini-3.5-flash-lite',
+    input,
+    system_instruction: appearance
+      ? lumaInstruction + formatAppearance(appearance)
+      : lumaInstruction,
+    tools,
+    store: false,
+    ...(stream ? { stream: true } : {}),
+    generation_config: { thinking_level: 'minimal', max_output_tokens: 512, tool_choice: 'auto' },
+  }
+}
+
+/** Reconstruit les étapes complètes d’un flux Interactions API (interaction.completed ne les renvoie pas). */
+function finalizeStreamSteps(stepMap, logger) {
+  const ordered = [...stepMap.entries()].sort(([a], [b]) => a - b).map(([, entry]) => entry)
+  const steps = []
+  for (const entry of ordered) {
+    if (entry.type === 'thought') {
+      steps.push(entry.signature ? { type: 'thought', signature: entry.signature } : { type: 'thought' })
+    } else if (entry.type === 'model_output') {
+      steps.push({ type: 'model_output', content: [{ type: 'text', text: entry.text }] })
+    } else if (entry.type === 'function_call') {
+      let args = entry.arguments ?? {}
+      if (entry.rawArguments) {
+        try {
+          args = JSON.parse(entry.rawArguments)
+        } catch {
+          logger.error('[gemini] Arguments de fonction JSON invalides dans le flux')
+          throw new HttpError(502, 'Luma n’a pas pu fournir une réponse complète.')
+        }
+      }
+      steps.push({ type: 'function_call', id: entry.id, name: entry.name, arguments: args })
+    }
+  }
+  return steps
+}
+
+function extractOutputText(steps) {
+  let reply = ''
+  for (let i = steps.length - 1; i >= 0; i--) {
+    if (steps[i].type !== 'model_output') break
+    const text = (steps[i].content ?? []).filter((part) => part.type === 'text').map((part) => part.text).join('')
+    reply = text + reply
+  }
+  return reply.trim()
+}
+
 /** Interactions sans stockage chez Gemini. L’historique fourni reste sous le contrôle de Ginku. */
 export function createGeminiClient({ apiKey, logger = console, client }) {
   if (!apiKey) return null
@@ -25,22 +93,12 @@ export function createGeminiClient({ apiKey, logger = console, client }) {
   async function generate(input, tools, appearance) {
     let interaction
     try {
-      interaction = await sdk.interactions.create({
-        model: 'gemini-3.5-flash-lite',
-        input,
-        system_instruction: appearance
-          ? lumaInstruction + formatAppearance(appearance)
-          : lumaInstruction,
-        tools,
-        store: false,
-        generation_config: { thinking_level: 'minimal', max_output_tokens: 512, tool_choice: 'auto' },
-      }, { timeout_ms: 15_000, retries: { strategy: 'none' } })
+      interaction = await sdk.interactions.create(
+        buildRequestParams(input, tools, appearance, false),
+        { timeout_ms: REQUEST_TIMEOUT_MS, retries: { strategy: 'none' } },
+      )
     } catch (error) {
-      // Les erreurs brutes du SDK peuvent contenir des données de la requête.
-      const timeout = error.name === 'APIConnectionTimeoutError' || error.status === 504
-      const status = timeout ? 504 : error.status === 429 || error.status === 503 ? 503 : 502
-      logger.error('[gemini] Échec de la requête', { status, upstreamStatus: error.status })
-      throw new HttpError(status, 'Luma est temporairement indisponible.')
+      throw mapGeminiError(error, logger)
     }
 
     const steps = interaction.steps ?? []
@@ -56,5 +114,72 @@ export function createGeminiClient({ apiKey, logger = console, client }) {
     return { reply, steps }
   }
 
-  return { generate }
+  /** Diffuse les fragments de texte via onDelta tout en reconstruisant les étapes pour la mémoire locale. */
+  async function generateStream(input, tools, appearance, { onDelta, signal } = {}) {
+    const timeoutSignal = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+    const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal
+    const stepMap = new Map()
+    let finalStatus = null
+
+    try {
+      const stream = await sdk.interactions.create(
+        buildRequestParams(input, tools, appearance, true),
+        { timeout_ms: REQUEST_TIMEOUT_MS, retries: { strategy: 'none' }, signal: requestSignal },
+      )
+      for await (const event of stream) {
+        if (signal?.aborted) return null
+        if (event.event_type === 'step.start' && event.step) {
+          const index = event.index ?? stepMap.size
+          const { type } = event.step
+          if (type === 'thought') {
+            stepMap.set(index, { type, signature: event.step.signature ?? null })
+          } else if (type === 'model_output') {
+            stepMap.set(index, { type, text: '' })
+          } else if (type === 'function_call') {
+            stepMap.set(index, {
+              type,
+              id: event.step.id,
+              name: event.step.name,
+              arguments: event.step.arguments ?? {},
+              rawArguments: '',
+            })
+          }
+        } else if (event.event_type === 'step.delta' && event.delta) {
+          const entry = stepMap.get(event.index)
+          if (!entry) continue
+          if (event.delta.type === 'text' && entry.type === 'model_output' && typeof event.delta.text === 'string') {
+            entry.text += event.delta.text
+            if (event.delta.text) onDelta?.(event.delta.text)
+          } else if (event.delta.type === 'thought_signature' && entry.type === 'thought' && typeof event.delta.signature === 'string') {
+            entry.signature = event.delta.signature
+          } else if (event.delta.type === 'arguments_delta' && entry.type === 'function_call' && typeof event.delta.arguments === 'string') {
+            entry.rawArguments += event.delta.arguments
+          }
+        } else if (event.event_type === 'interaction.completed') {
+          finalStatus = event.interaction?.status ?? null
+        } else if (event.event_type === 'error') {
+          throw mapGeminiError(event.error, logger)
+        }
+      }
+    } catch (error) {
+      if (signal?.aborted && !timeoutSignal.aborted) return null
+      if (error instanceof HttpError) throw error
+      throw mapGeminiError(error, logger)
+    }
+
+    if (signal?.aborted) return null
+    const steps = finalizeStreamSteps(stepMap, logger)
+    const calls = steps.filter((step) => step.type === 'function_call')
+    if (finalStatus === 'requires_action' && calls.length) {
+      return { calls, steps }
+    }
+    const reply = extractOutputText(steps)
+    if (finalStatus !== 'completed' || calls.length || !reply) {
+      logger.error('[gemini] Réponse incomplète ou vide')
+      throw new HttpError(502, 'Luma n’a pas pu fournir une réponse complète.')
+    }
+    return { reply, steps }
+  }
+
+  return { generate, generateStream }
 }

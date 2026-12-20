@@ -21,6 +21,14 @@ La carte « Importer mes données » restaure une sauvegarde après validation e
 - [Utilisation, format JSON et vérifications Web/Android](docs/export-donnees.md)
 - [Import, compatibilité Web/Android et gestion des erreurs](docs/import-donnees.md)
 
+## Luma · Accessibilité IA
+
+Depuis « Mon profil » → « Accessibilité IA avec Luma (Béta) », Luma répond en
+streaming (SSE) et peut ajuster le thème, le contraste élevé, les couleurs et la
+présentation directement sur l’appareil.
+
+- [Streaming SSE, interface mobile et fonctionnement de Luma](docs/luma-accessibilite-ia.md)
+
 ## Stack technique
 
 - Frontend : Vue 3, Vite, Vue Router, Tailwind CSS, Axios

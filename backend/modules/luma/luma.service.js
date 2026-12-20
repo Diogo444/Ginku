@@ -9,7 +9,7 @@ export function createLumaService(gemini) {
   let requests = 0
   const conversations = createConversationStore()
 
-  async function ask(message, contextId, actionResults, appearance) {
+  function prepareTurn(message, contextId, actionResults, appearance) {
     const input = typeof message === 'string' ? message.trim() : ''
     if (!input || input.length > 1000) {
       throw new HttpError(400, 'Le message doit contenir entre 1 et 1 000 caractères.')
@@ -27,12 +27,16 @@ export function createLumaService(gemini) {
       requests = 0
     }
     if (++requests > 20) throw new HttpError(429, 'Trop de demandes. Réessayez dans une minute.')
-    const { reply, calls, steps } = await gemini.generate(
-      withMemory ? [...previousTurns.flat(), currentInput] : input,
-      lumaTools,
+    return {
+      payload: withMemory ? [...previousTurns.flat(), currentInput] : input,
+      withMemory,
+      previousTurns,
+      currentInput,
       currentAppearance,
-    )
+    }
+  }
 
+  function finalizeTurn({ withMemory, previousTurns, currentInput }, { reply, calls, steps }) {
     // Le frontend confirme immédiatement les actions. Leurs résultats seront
     // transmis à Gemini avec le message suivant, sans appel supplémentaire.
     const response = calls ? {
@@ -46,5 +50,18 @@ export function createLumaService(gemini) {
     return response
   }
 
-  return { ask }
+  async function ask(message, contextId, actionResults, appearance) {
+    const turn = prepareTurn(message, contextId, actionResults, appearance)
+    const result = await gemini.generate(turn.payload, lumaTools, turn.currentAppearance)
+    return finalizeTurn(turn, result)
+  }
+
+  async function askStream(message, contextId, actionResults, appearance, { onDelta, signal } = {}) {
+    const turn = prepareTurn(message, contextId, actionResults, appearance)
+    const result = await gemini.generateStream(turn.payload, lumaTools, turn.currentAppearance, { onDelta, signal })
+    if (!result) return null
+    return finalizeTurn(turn, result)
+  }
+
+  return { ask, askStream }
 }

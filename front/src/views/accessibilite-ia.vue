@@ -2,6 +2,7 @@
 import { nextTick, onMounted, onUnmounted, reactive, ref, useTemplateRef } from 'vue'
 import { askLuma } from '@/services/api'
 import { executeLumaActions } from '@/services/lumaActions'
+import BackButton from '@/components/BackButton.vue'
 import ContrastSetting from '@/components/ContrastSetting.vue'
 import ThemeSetting from '@/components/ThemeSetting.vue'
 import ColorSetting from '@/components/ColorSetting.vue'
@@ -263,9 +264,7 @@ async function resetConversation() {
 <template>
   <div data-ui-scope="luma" class="w-full flex flex-col flex-1 min-h-0">
     <header data-ui-scope="header" class="sticky top-0 z-40 flex flex-wrap items-center gap-2 px-3 sm:px-6 py-2.5 sm:py-3 bg-background-light/95 dark:bg-background-dark/95 backdrop-blur-md border-b border-gray-200 dark:border-gray-800">
-      <router-link to="/profil" aria-label="Retour à mon profil" class="grid place-items-center shrink-0 size-11 rounded-full hover:bg-primary/10">
-        <span class="material-icons-round" aria-hidden="true">arrow_back</span>
-      </router-link>
+      <BackButton fallback="/profil" aria-label="Retour à mon profil" class="shrink-0 min-w-11 min-h-11" />
       <h1 class="flex-1 min-w-[10rem] text-lg sm:text-2xl font-semibold leading-tight">Luma · Accessibilité IA (Béta)</h1>
       <button v-if="exchanges.length" type="button" :disabled="pending"
         class="shrink-0 min-h-11 rounded-xl border border-gray-500 px-3 text-xs sm:text-sm font-semibold disabled:cursor-wait disabled:opacity-50"

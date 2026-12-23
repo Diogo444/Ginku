@@ -9,16 +9,22 @@ import { createLumaService } from '../modules/luma/luma.service.js'
 const { geminiApiKey } = loadConfig()
 if (!geminiApiKey) throw new Error('GEMINI_API_KEY est nécessaire pour mesurer Gemini.')
 const sdk = new GoogleGenAI({ apiKey: geminiApiKey })
-let usage
+const scopeSdk = new GoogleGenAI({ apiKey: geminiApiKey, httpOptions: { apiVersion: 'v1beta' } })
+let usage = {}
 let calls = 0
-const gemini = createGeminiClient({ apiKey: geminiApiKey, client: { interactions: {
-  async create(...args) {
+function measureApi(api) {
+  return { async create(...args) {
     calls++
-    const response = await sdk.interactions.create(...args)
-    usage = response.usage
+    const response = await api.create(...args)
+    for (const [key, value] of Object.entries(response.usage ?? {})) {
+      if (typeof value === 'number') usage[key] = (usage[key] ?? 0) + value
+    }
     return response
-  },
-} } })
+  } }
+}
+const gemini = createGeminiClient({ apiKey: geminiApiKey, client: {
+  interactions: measureApi(sdk.interactions), decisions: measureApi(scopeSdk.decisions),
+} })
 const appearance = {
   theme: 'light', highContrast: false, custom: false, style: {},
   colors: {
@@ -30,6 +36,7 @@ const appearance = {
 }
 const rows = []
 async function measure(label, execute) {
+  usage = {}
   const start = performance.now()
   const before = calls
   const result = await execute()

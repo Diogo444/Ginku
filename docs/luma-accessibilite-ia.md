@@ -5,10 +5,54 @@ Elle aide à utiliser l’application au clavier ou au lecteur d’écran et peu
 directement les réglages d’apparence sur l’appareil (thème, contraste élevé, couleurs
 personnalisées et présentation).
 
+## Périmètre et prévention des détournements
+
+Luma reste limitée à l’accessibilité de **l’application Ginku**. Elle refuse la
+rédaction libre, les traductions et résumés externes, les questions générales,
+les horaires et itinéraires et les conseils médicaux. Les salutations et les
+suivis courts (« sombre », « encore plus grand ») restent autorisés. Une demande
+mêlant une modification d’affichage et une rédaction hors sujet est recentrée
+sans exécuter de réglage.
+
+- Les consignes système statiques définissent ce périmètre, la priorité des règles,
+  les refus et des exemples. Elles sont renvoyées à **chaque** interaction, y compris
+  après les résultats d’outils ; l’historique ne peut pas les remplacer.
+- Avant toute sortie, `backend/clients/gemini.scope.js` interroge indépendamment
+  `gemini-decision-2` via la Decisions API (`v1beta`, compatible avec le SDK
+  `@google/genai` 3.12 du projet), sans capacité d’exécution. Trois questions évaluent
+  séparément le périmètre de la demande, tous les textes produits et l’autorisation
+  des actions. Les raisonnements et signatures Gemini ne sont pas transmis à ce contrôle.
+- Chaque probabilité d’acceptation doit être au moins `0.9`. Sinon, le serveur
+  renvoie un rappel fixe du rôle de Luma, sans action, et écarte la demande et la sortie
+  rejetées de la mémoire. Les échanges acceptés et les résultats de réglages déjà
+  validés sont conservés. Une erreur de réseau ou un verdict invalide bloque la sortie
+  avec une erreur HTTP ; aucune réponse non vérifiée n’est utilisée en secours.
+- Les validations existantes des noms d’outils, arguments, plages de valeurs et lots
+  d’actions restent obligatoires avant leur transmission à l’appareil.
+- Ce contrôle ajoute **un appel Google par génération**, limité à trois secondes
+  sans nouvelle tentative automatique (au plus 18 secondes avec les 15 secondes
+  de génération). Le flux SSE n’affiche plus les fragments pendant la génération :
+  il attend la réponse entière et son contrôle.
+
+Le contrôle reste probabiliste et peut refuser une demande légitime ou laisser
+passer un cas non couvert. Le seuil est un point de départ à réévaluer avec les
+usages réels. `pnpm -C backend run eval:luma-scope` exécute un corpus synthétique
+contre la vraie API (clé nécessaire, consommation du quota) ; les tests backend
+simulent les verdicts pour vérifier les refus, erreurs, annulations et la mémoire.
+Le benchmark existant inclut les appels et tokens du contrôle.
+
+Sources Google consultées : [consignes système](https://aistudio.google.com/docs/text-generation#system-instructions),
+[stratégies de prompt](https://aistudio.google.com/docs/prompting-strategies),
+[validation des entrées/sorties et tests adverses](https://aistudio.google.com/docs/safety-guidance),
+[Decisions API](https://aistudio.google.com/docs/decisions-api).
+Les [filtres de sécurité](https://aistudio.google.com/docs/safety-settings) couvrent
+des catégories de contenus dangereux ; ils ne définissent pas à eux seuls le
+périmètre métier d’un assistant.
+
 ## Streaming des réponses (SSE)
 
-Le point d’entrée `POST /api/luma` prend en charge la diffusion progressive des réponses
-via **Server-Sent Events** tout en conservant une rétrocompatibilité JSON :
+Le point d’entrée `POST /api/luma` prend en charge **Server-Sent Events**, avec
+libération du texte après contrôle, tout en conservant une rétrocompatibilité JSON :
 
 - **Négociation de contenu** :
   - Si l’en-tête `Accept` contient `text/event-stream`, le backend appelle l’Interactions API
@@ -17,11 +61,12 @@ via **Server-Sent Events** tout en conservant une rétrocompatibilité JSON :
     `X-Accel-Buffering: no`).
   - Sinon, le backend renvoie la réponse JSON classique `{ reply, actions?, contextId? }`.
 - **Événements SSE émis** :
-  - `event: delta` → `{"text": "..."}` : fragment incrémental de texte issu d’une étape `model_output`.
+  - `event: delta` → `{"text": "..."}` : texte complet validé, en un seul fragment.
   - `event: done` → `{"reply": "...", "actions": [...], "contextId": "..."}` : réponse finale
     validée (les champs `actions` et `contextId` restent optionnels selon le contexte).
   - `event: error` → `{"status": 502 | 503 | 504, "error": "..."}` : erreur survenue après
     l’ouverture du flux, sans exposer de détails internes du SDK.
+  - Un refus de périmètre est envoyé directement par `done`, sans `delta` ni action.
 - **Validation avant flux** : les erreurs de saisie (`400`), taille (`413`), type (`415`),
   mémoire expirée (`409`), limite de débit (`429`) ou indisponibilité immédiate (`502`/`503`/`504`)
   sont renvoyées avant l’envoi des en-têtes SSE sous forme de réponse HTTP JSON standard.
@@ -30,8 +75,8 @@ via **Server-Sent Events** tout en conservant une rétrocompatibilité JSON :
   `signature`, `model_output`, `function_call` avec accumulation des `arguments_delta`) afin de
   conserver le fonctionnement exact de `store: false` et de la mémoire temporaire (30 minutes,
   20 échanges maximum).
-- **Annulation & délais** : une coupure côté client ferme immédiatement le flux amont via
-  `AbortSignal`. Le backend applique un délai maximal de 15 secondes ; le frontend applique un
+- **Annulation & délais** : une coupure côté client interrompt le flux amont ou le contrôle via
+  `AbortSignal`. Le backend limite la génération à 15 secondes puis le contrôle à 3 secondes ; le frontend applique un
   délai d’inactivité de 20 secondes réinitialisé à chaque bloc reçu.
 - **Accessibilité (lecteur d’écran et streaming)** :
   - Dans `role="log"`, les paragraphes d’attente et de réponse de Luma portent `aria-live="off"`
@@ -70,7 +115,8 @@ Lorsqu’une demande déclenche des actions locales (`set_theme`, `set_high_cont
 1. L’appareil exécute immédiatement les réglages et affiche une confirmation locale.
 2. Si une conversation est active (`contextId`), le frontend renvoie automatiquement les
    résultats réels (`actionResults`, avec `message: null`) en streaming SSE vers `POST /api/luma`.
-3. Gemini reçoit les étapes `function_result` et diffuse une réponse naturelle en français
+3. Gemini reçoit les étapes `function_result` et prépare une réponse naturelle en français,
+   soumise au même contrôle avant diffusion
    (en mentionnant les éventuels ajustements de contraste ou échecs). En cas d’indisponibilité
    du 2ᵉ tour, la confirmation locale reste affichée et les résultats restent en attente pour
    le message suivant.

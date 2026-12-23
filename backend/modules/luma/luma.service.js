@@ -38,7 +38,16 @@ export function createLumaService(gemini) {
     }
   }
 
-  function finalizeTurn({ withMemory, previousTurns, currentInput }, { reply, calls, steps }) {
+  function finalizeTurn({ withMemory, previousTurns, currentInput }, { reply, calls, steps, scopeRejected }) {
+    if (scopeRejected) {
+      const response = { reply }
+      if (withMemory) {
+        // Conserve les résultats déjà validés, mais pas la demande hors périmètre.
+        const safeTurns = previousTurns.length ? previousTurns : [[userStep('Présente ton rôle dans Ginku.'), ...steps]]
+        response.contextId = conversations.remember(safeTurns, [])
+      }
+      return response
+    }
     // Le frontend confirme immédiatement les actions. Leurs résultats sont ensuite
     // renvoyés à Gemini pour obtenir une réponse conversationnelle naturelle.
     const response = calls ? {

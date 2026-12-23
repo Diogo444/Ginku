@@ -1,6 +1,7 @@
 import { GoogleGenAI } from '@google/genai'
-import { lumaInstruction } from '../config/luma.config.js'
+import { lumaInstruction, lumaScopeReply } from '../config/luma.config.js'
 import { HttpError } from '../core/http-error.js'
+import { createGeminiScopeGuard } from './gemini.scope.js'
 
 function formatAppearance(appearance) {
   const parts = [`thème=${appearance.theme}`, `contraste=${appearance.highContrast}`]
@@ -118,6 +119,19 @@ function extractOutputText(steps) {
 export function createGeminiClient({ apiKey, logger = console, client }) {
   if (!apiKey) return null
   const sdk = client ?? new GoogleGenAI({ apiKey })
+  // Decisions est réservé à v1beta ; la génération conserve sa version d’API.
+  const scopeSdk = client ?? new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1beta' } })
+  const checkScope = createGeminiScopeGuard(scopeSdk, (error) => mapGeminiError(error, logger))
+
+  async function guardResult(input, result, options) {
+    if (await checkScope(input, result, options)) return result
+    // Ni texte rejeté, ni action, ni signature ne doivent rejoindre l’historique.
+    return {
+      reply: lumaScopeReply,
+      steps: [{ type: 'model_output', content: [{ type: 'text', text: lumaScopeReply }] }],
+      scopeRejected: true,
+    }
+  }
 
   async function generate(input, tools, appearance) {
     let interaction
@@ -133,17 +147,17 @@ export function createGeminiClient({ apiKey, logger = console, client }) {
     const steps = interaction.steps ?? []
     const calls = steps.filter((step) => step.type === 'function_call')
     if (interaction.status === 'requires_action' && calls.length) {
-      return { calls, steps }
+      return guardResult(input, { calls, steps })
     }
     const reply = interaction.output_text?.trim()
     if (interaction.status !== 'completed' || calls.length || !reply) {
       logger.error('[gemini] Réponse incomplète ou vide')
       throw new HttpError(502, 'Luma n’a pas pu fournir une réponse complète.')
     }
-    return { reply, steps }
+    return guardResult(input, { reply, steps })
   }
 
-  /** Diffuse les fragments de texte via onDelta tout en reconstruisant les étapes pour la mémoire locale. */
+  /** Reconstruit les étapes ; ne libère le texte qu’après le contrôle de périmètre. */
   async function generateStream(input, tools, appearance, { onDelta, signal } = {}) {
     const timeoutSignal = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
     const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal
@@ -178,7 +192,6 @@ export function createGeminiClient({ apiKey, logger = console, client }) {
           if (!entry) continue
           if (event.delta.type === 'text' && entry.type === 'model_output' && typeof event.delta.text === 'string') {
             entry.text += event.delta.text
-            if (event.delta.text) onDelta?.(event.delta.text)
           } else if (event.delta.type === 'thought_signature' && entry.type === 'thought' && typeof event.delta.signature === 'string') {
             entry.signature = event.delta.signature
           } else if (event.delta.type === 'arguments_delta' && entry.type === 'function_call' && typeof event.delta.arguments === 'string') {
@@ -200,14 +213,19 @@ export function createGeminiClient({ apiKey, logger = console, client }) {
     const steps = finalizeStreamSteps(stepMap, logger)
     const calls = steps.filter((step) => step.type === 'function_call')
     if (finalStatus === 'requires_action' && calls.length) {
-      return { calls, steps }
+      const result = await guardResult(input, { calls, steps }, { signal })
+      return signal?.aborted ? null : result
     }
     const reply = extractOutputText(steps)
     if (finalStatus !== 'completed' || calls.length || !reply) {
       logger.error('[gemini] Réponse incomplète ou vide')
       throw new HttpError(502, 'Luma n’a pas pu fournir une réponse complète.')
     }
-    return { reply, steps }
+    const result = await guardResult(input, { reply, steps }, { signal })
+    if (signal?.aborted) return null
+    // Un seul fragment validé : aucune donnée partielle ne peut contourner le contrôle.
+    if (!result.scopeRejected) onDelta?.(result.reply)
+    return result
   }
 
   return { generate, generateStream }

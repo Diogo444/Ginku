@@ -6,6 +6,7 @@
   "scripts": {
     "test": "node --test",
     "benchmark:luma": "node scripts/luma-benchmark.js",
+    "eval:luma-scope": "node scripts/luma-scope-eval.js",
     "dev": "nodemon dev.js",
     "start": "node serveur.js",
     "lint": "echo \"(pas de lint backend pour l'instant)\""
